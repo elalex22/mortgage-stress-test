@@ -1,0 +1,9 @@
+# Parámetros de la Fase 1 (docs/SPEC.md §6). Cada bloque se añade junto con el código que lo lee.
+data:
+  performance_cutoff: "2026-06"    # último mes de rendimiento de la Release 48
+  vintage_set: dev                 # dev | full
+  vintages_dev: [2005, 2006, 2007, 2008, 2012, 2019, 2020]
+  vintages_full: {from: 1999, to: 2025}
+
+quality_thresholds:
+  max_null_pct_key_fields: 10.0

@@ -41,7 +41,7 @@ para saber si el préstamo hace default.
 - Separador `|`, sin cabecera. 31 columnas de originación y 35 de rendimiento.
 - Originaciones desde 01/1999 y rendimiento hasta **06/2026** (Release 48).
 - Se descargan todos los vintages. `configs/` define dos listas: `vintages_dev` (2005-2008, 2012, 2019-2020),
-  para desarrollar, y `vintages_full` (1999-2026), para los resultados. Los tests no dependen de ninguna.
+  para desarrollar, y `vintages_full` (1999-2025), para los resultados. Los tests no dependen de ninguna.
 
 **Dos avisos para interpretar los resultados:**
 - **La muestra no pondera por volumen.** Hay 50.000 préstamos por año, se originaran muchos o pocos. Una tasa
@@ -381,7 +381,7 @@ data:
   performance_cutoff: "2026-06"
   vintage_set: dev                 # dev | full
   vintages_dev: [2005, 2006, 2007, 2008, 2012, 2019, 2020]
-  vintages_full: {from: 1999, to: 2026}
+  vintages_full: {from: 1999, to: 2025}
 
 snapshots:
   snapshot_frequency: quarterly    # quarterly | monthly
@@ -420,7 +420,7 @@ quality_thresholds:
   `absorbing`.
 - El nombre `default_12m` supone un horizonte de 12. Con otro `horizon_months`, la Fase 1 debe dar error en
   lugar de guardar un target mal etiquetado.
-- El vintage 2026 se ingiere, pero no aporta filas a la tabla con la Release 48: aún no tiene ventanas completas.
+- El vintage 2026 no se carga: con la Release 48 no aportaría filas a la tabla, porque aún no tiene ventanas completas.
 
 ## 7. Criterios de aceptación
 
