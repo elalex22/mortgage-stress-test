@@ -1,0 +1,30 @@
+{
+  "permissions": {
+    "allow": ["Bash(uv run pytest *)", "Bash(uv run ruff *)"],
+    "ask": ["Bash(git push *)"],
+    "deny": ["Read(./.env)", "Read(./data/raw/**)"]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=$(jq -r '.tool_input.file_path'); case \"$f\" in *.py) uv run ruff format \"$f\" >/dev/null && uv run ruff check --fix \"$f\" 1>&2 || exit 2;; esac"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run pytest -q 1>&2; rc=$?; if [ $rc -eq 0 ] || [ $rc -eq 5 ]; then exit 0; fi; exit 2"
+          }
+        ]
+      }
+    ]
+  }
+}
