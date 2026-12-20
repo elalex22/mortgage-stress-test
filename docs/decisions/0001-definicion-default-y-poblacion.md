@@ -30,6 +30,7 @@ original**; conviene hacerlo antes de citarlas en el informe de la Fase 5.
 | 13 | Meses desconocidos | Se toleran hasta 2 |
 | 14 | Guardado de variantes | Una tabla por variante |
 | 15 | Filas excluidas | Se eliminan y se cuentan por motivo |
+| 16 | DTI nulo en el control W1 | Se excluyen todas las Relief Refinance, no solo las HARP |
 
 ## Qué cuenta como default
 
@@ -92,7 +93,7 @@ original**; conviene hacerlo antes de citarlas en el informe de la Fase 5.
 ### 5. HARP: incluidos con flag
 **Descartado:** excluirlos por defecto, o no distinguirlos.
 - Aportan LTV altos, útiles para un escenario de caída de la vivienda.
-- Tienen otro proceso de concesión y su DTI siempre falta: la Fase 2 debe tratarlo.
+- Tienen otro proceso de concesión y su DTI siempre falta: la Fase 2 debe tratarlo (ver decisión 16).
 - Al cargar todos los vintages, afectan a los años 2009-2018 y no solo a 2012, como se comentó en la entrevista.
 - La guía aclara que el indicador oficial marca *Relief Refinance*. HARP exige además un LTV mayor del 80 %, así
   que se guardan dos flags.
@@ -129,6 +130,24 @@ original**; conviene hacerlo antes de citarlas en el informe de la Fase 5.
 **Descartado:** conservarlas con una columna de motivo.
 - La tabla queda lista para modelizar, sin riesgo de olvidar un filtro.
 - El embudo por motivo y fecha es lo que pediría un validador.
+
+### 16. W1: el DTI se mide sin ninguna refinanciación de ayuda
+**Descartado:** excluir solo las HARP (la regla inicial), o subir el umbral del DTI.
+- **Evidencia:** consulta agregada sobre interim, vintages 2009-2018:
+
+  | Grupo | % de DTI nulo, en cada año |
+  |---|---|
+  | HARP (Relief Refinance con LTV > 80) | 100 % |
+  | Relief Refinance con LTV <= 80 | 100 % |
+  | Resto de préstamos | 0,0-0,2 % |
+
+- La ausencia depende del programa, no del LTV. La regla inicial contaba como fallo de calidad los nulos de las
+  Relief Refinance con LTV <= 80, y W1 medía su peso en el vintage.
+- Subir el umbral habría ocultado también un fallo real en los préstamos normales, donde casi no hay nulos.
+- **Coste:** W1 ya no vigila el DTI de este grupo. Si una release futura empezara a informarlo, no avisaría.
+- **Consecuencia para la Fase 2:** es un nulo estructural y necesita un tratamiento explícito. Imputar la mediana
+  inventaría un dato, y eliminar las filas quitaría el grupo entero. Opciones por evaluar: categoría "sin DTI" en un
+  scorecard con WoE, indicador `is_relief_refinance` junto al valor imputado, o un modelo que admita nulos.
 
 ## Detalles fijados al redactar
 

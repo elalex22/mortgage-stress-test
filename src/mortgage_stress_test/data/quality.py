@@ -119,12 +119,15 @@ def check_set(
 def null_warnings(
     connection: duckdb.DuckDBPyConnection, vintage: int, orig: Path, max_pct: float
 ) -> list[Issue]:
-    """W1: porcentaje de nulos en FICO, LTV y DTI. El DTI se mide sin HARP, donde falta siempre por diseño."""
-    is_harp = "(relief_refinance_indicator = 'Y' AND orig_ltv > 80)"
+    """W1: porcentaje de nulos en FICO, LTV y DTI.
+
+    El DTI se mide sin las refinanciaciones de ayuda (HARP o no), donde falta siempre por diseño. Un indicador nulo
+    no prueba que lo sea, así que ese préstamo sí se cuenta: de ahí `IS DISTINCT FROM` en lugar de `<>`.
+    """
     scopes = {
         "classic_fico": "true",
         "orig_ltv": "true",
-        "orig_dti": f"{is_harp} IS NOT TRUE",
+        "orig_dti": "relief_refinance_indicator IS DISTINCT FROM 'Y'",
     }
     percentages = ", ".join(
         f"100.0 * count(*) FILTER (WHERE {scope} AND {column} IS NULL) / nullif(count(*) FILTER (WHERE {scope}), 0)"

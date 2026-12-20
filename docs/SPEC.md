@@ -184,6 +184,11 @@ Un estado es **conocido** si `delinquency_code` no es `NULL`. `RA` es un estado 
   `mi_cancellation` desde 2015 y `cramdown_costs` solo en bajas posteriores a 09/2025.
 - **`NULL` no siempre es un dato perdido.** El `9` de `first_time_homebuyer` y el `7` de `mi_cancellation` también
   significan "no aplicable".
+- **El DTI ausente de las refinanciaciones de ayuda es un nulo estructural.** Falta en el 100 % de los préstamos con
+  `relief_refinance_indicator = 'Y'`, sean HARP o no, frente a un 0,0-0,2 % en el resto (vintages 2009-2018). No es un
+  dato perdido al azar: depende del programa. **La Fase 2 necesita un tratamiento explícito**: ni eliminar esas filas
+  ni imputar la media o la mediana sin más. `is_relief_refinance` identifica el grupo; `is_harp` no basta, y
+  `exclude_harp` tampoco elimina el problema, porque deja dentro las de LTV <= 80.
 
 ## 3. Esquema de la tabla de modelización
 
@@ -197,7 +202,7 @@ Clave única: (`loan_id`, `snapshot_date`) dentro de cada variante.
 | `vintage` | SMALLINT | Año del fichero de originación |
 | **Originación** | | |
 | `classic_fico`, `vantage_score` | SMALLINT | Puntuaciones de crédito |
-| `orig_ltv`, `orig_cltv`, `orig_dti` | SMALLINT | Ratios en %. El DTI es siempre nulo en HARP |
+| `orig_ltv`, `orig_cltv`, `orig_dti` | SMALLINT | Ratios en %. El DTI es siempre nulo en Relief Refinance, sea HARP o no (§2.6) |
 | `orig_upb` | DECIMAL(14,2) | Importe original |
 | `orig_interest_rate` | DECIMAL(6,3) | Tipo de interés original, en % |
 | `orig_loan_term` | SMALLINT | Plazo original, en meses |
@@ -358,7 +363,7 @@ el conjunto de vintages cargados, no en cada fichero.
 
 | Control | Qué se mide | Umbral inicial |
 |---|---|---|
-| W1 Nulos | % de nulos por columna y vintage | > 10 % en FICO, LTV o DTI (DTI sin contar HARP) |
+| W1 Nulos | % de nulos por columna y vintage | > 10 % en FICO, LTV o DTI (DTI sin contar Relief Refinance, sea HARP o no) |
 | W2 Rangos | FICO 300-850; DTI 0-65; LTV 1-998; tipo de interés > 0 | > 0 filas |
 | W3 Originación sin rendimiento | Préstamos sin ningún mes | > 0,5 % |
 | W4 Huecos | Préstamos con meses intermedios ausentes | > 1 % |
@@ -368,6 +373,9 @@ el conjunto de vintages cargados, no en cada fichero.
 | W8 Signo de pérdidas | `net_sales_proceeds` o `mi_recoveries` positivos; `total_expenses` negativo | > 5 % de los informados |
 | W9 Vintage | El año de `loan_id` no coincide con el del fichero | > 0 filas |
 | W10 Cobertura | Primer periodo con datos en forbearance, desastre y ELTV | Distinto de 01/2014, 01/2014 y 04/2017 |
+
+W1 excluye del DTI a todo el grupo Relief Refinance porque ahí el nulo es estructural (§2.6): contarlo mediría el peso
+del programa en el vintage, no la calidad del dato. Un préstamo con el indicador nulo sí se cuenta.
 
 Los umbrales son un **punto de partida por juicio experto**. Se revisarán tras la primera carga real.
 
@@ -547,6 +555,8 @@ Hay un test por regla, siempre con fixtures sintéticos.
 | I08 | Rendimiento sin originación | Error Q6 |
 | I09 | ZBC `42` | Error Q7 |
 | I10 | 20 % de FICO nulo | Aviso W1 y el proceso continúa |
+| I11 | 50 % de DTI nulo, todo en Relief Refinance con LTV 95 u 80 | Sin aviso W1 |
+| I12 | 50 % de DTI nulo con indicador `N` o vacío y LTV 95 | Aviso W1 |
 
 ### 7.9 Propiedades de la tabla completa
 

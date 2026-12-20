@@ -78,12 +78,26 @@ def test_w1_threshold_is_exclusive(workspace):
     assert workspace.ingest().warnings == []
 
 
-def test_w1_ignores_missing_dti_only_in_harp(workspace):
-    harp = {"orig_dti": "999", "relief_refinance_indicator": "Y", "orig_ltv": "95"}
-    workspace.write(*many_loans(10, 5, harp))
+@pytest.mark.parametrize("ltv", ["95", "80"])
+def test_w1_ignores_missing_dti_in_every_relief_refinance(workspace, ltv):
+    """Con LTV 95 es HARP y con 80 no, pero en ambos casos el DTI falta por diseño."""
+    relief = {"orig_dti": "999", "relief_refinance_indicator": "Y", "orig_ltv": ltv}
+    workspace.write(*many_loans(10, 5, relief))
     assert workspace.ingest().warnings == []
-    workspace.write(*many_loans(10, 5, harp | {"orig_ltv": "80"}))
-    assert controls(workspace.ingest().warnings) == ["W1"]
+
+
+@pytest.mark.parametrize("indicator", ["N", ""])
+def test_w1_counts_missing_dti_outside_relief_refinance(workspace, indicator):
+    """Un LTV alto no basta para excluir el préstamo, y un indicador vacío tampoco."""
+    other = {
+        "orig_dti": "999",
+        "relief_refinance_indicator": indicator,
+        "orig_ltv": "95",
+    }
+    workspace.write(*many_loans(10, 5, other))
+    assert [str(w) for w in workspace.ingest().warnings] == [
+        "W1 [2010] orig_dti: 50.0 % de nulos (umbral 10 %)"
+    ]
 
 
 def test_q4_duplicated_or_null_loan_id(workspace):
