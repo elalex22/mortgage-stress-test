@@ -57,7 +57,7 @@ para saber si el préstamo hace default.
 | Capa | Ruta | Contenido | Regla |
 |---|---|---|---|
 | raw | `data/raw/` | Ficheros de texto originales | No se modifica. Se lee todo como `VARCHAR`, sin inferir tipos |
-| interim | `data/interim/origination/vintage=YYYY/` y `data/interim/performance/vintage=YYYY/` | Parquet tipado | Conserva las 66 columnas y todas las filas. Los códigos "no disponible" pasan a `NULL` |
+| interim | `data/interim/origination/vintage=YYYY/` y `data/interim/performance/vintage=YYYY/` | Parquet tipado | Conserva todas las filas y las 66 columnas raw, que pasan a ser 67: la mora se guarda en dos (§2.5). Los códigos "no disponible" pasan a `NULL` |
 | processed | `data/processed/modeling_table/variant=main/` y `variant=strict/` | Tabla de modelización | Solo filas válidas según §Default |
 
 Ninguna capa se commitea. A `reports/` solo llegan agregados.
@@ -71,6 +71,9 @@ Ninguna capa se commitea. A `reports/` solo llegan agregados.
    problemas de fin de mes. El día no tiene significado.
 4. Los códigos de mora y de baja se normalizan: `3` y `03` son equivalentes, igual que `1` y `01`.
 5. Un valor fuera del rango documentado genera un aviso, pero no se cambia.
+6. Se quitan los espacios de los extremos antes de comparar códigos; si no queda nada, es `NULL`. Versiones antiguas
+   usaban espacios como "no disponible", y el layout da a la mora 3 caracteres aunque sus códigos tengan 2.
+7. MSA y Zero Balance Code se guardan como `VARCHAR` aunque el layout los declare numéricos: son etiquetas, no cantidades.
 
 ### 2.4 Originación: 31 columnas
 
@@ -167,11 +170,20 @@ Un estado es **conocido** si `delinquency_code` no es `NULL`. `RA` es un estado 
 - **El rendimiento empieza cuando Freddie Mac adquiere el préstamo**, no en la originación. Lo ocurrido antes no es observable.
 - **Forbearance y desastre solo están informados desde 01/2014.** Antes, no se sabe si había ayuda.
 - **ELTV solo está informado desde 04/2017.** No cubre la crisis de 2008.
-- **El UPB se redondea a 1.000 $** mientras la antigüedad es de 6 meses o menos.
+- **El UPB se redondea a 1.000 $.** `orig_upb`, siempre. `current_upb`, mientras la antigüedad es de 6 meses o menos,
+  salvo en saldos de hasta 500 $ y en préstamos modificados. `upb_ratio` puede superar ligeramente 1 sin ser un error.
 - **`00` hasta 09/2025** puede significar "ciclo antes del primer pago".
 - **Signo de las pérdidas (Release 47+):** recuperaciones negativas, gastos y pérdidas positivos.
 - **`actual_loss` es nulo** en las bajas de los tres meses anteriores al fin de los datos. Afecta a la LGD de la Fase 4.
 - **El ciclo contable cambió** en 05/2019 y en 10/2025, lo que puede desplazar algunos eventos un mes.
+- **`num_borrowers` cambia de significado.** Hasta 2018Q1, `2` es "más de 1"; después es el número exacto. Para comparar
+  épocas hay que agrupar en 1 y 2 o más.
+- **El rango de LTV y CLTV cambia.** Hasta 2018Q1 solo se informan 6-105 % y 6-200 % (salvo HARP); después, 1-998 %.
+  Fuera de rango son nulos.
+- **Otras coberturas parciales:** `property_valuation_method` desde 2017, `special_eligibility_program` desde 03/2015,
+  `mi_cancellation` desde 2015 y `cramdown_costs` solo en bajas posteriores a 09/2025.
+- **`NULL` no siempre es un dato perdido.** El `9` de `first_time_homebuyer` y el `7` de `mi_cancellation` también
+  significan "no aplicable".
 
 ## 3. Esquema de la tabla de modelización
 
@@ -445,7 +457,7 @@ Hay un test por regla, siempre con fixtures sintéticos.
 | P02 | P4, absorbente | Mora 3 en 2012-06, al corriente desde 2012-09 | Excluida: `prior_default` |
 | P03 | P4 | El caso P02 visto desde `t` = 2012-03 | Incluida, 1 |
 | P04 | P5 | `XX` en `t` | Excluida: `unknown_status_at_snapshot` |
-| P05 | P2 | Primer pago en 2015-04 | Excluida: `before_first_payment` |
+| P05 | P2 | Primer pago en 2015-04, con registros desde 2015-03 | Excluida: `before_first_payment` |
 | P06 | P2, borde | Primer pago en 2015-03 | Incluida, `loan_age_months` = 1 |
 | P07 | P3 | ZBC 01 en `t` | Excluida: `terminated_at_snapshot` |
 | P08 | P1 | Baja en 2014-12 | Sin fila candidata en `t` |
