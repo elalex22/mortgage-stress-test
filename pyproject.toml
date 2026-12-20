@@ -1,0 +1,28 @@
+[project]
+name = "mortgage-stress-test"
+version = "0.1.0"
+description = "description = "Stress test de una cartera hipotecaria: PD, modelo satélite macro y Monte Carlo de pérdidas (Freddie Mac SFLLD)""
+readme = "README.md"
+authors = [
+    { name = "elalex22", email = "alenavcast@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "duckdb>=2.0.1",
+    "polars>=2.2.0",
+    "pyyaml>=6.0.5",
+]
+
+[project.scripts]
+mortgage-stress-test = "mortgage_stress_test:main"
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
