@@ -11,7 +11,8 @@ Público objetivo: consultoras de riesgos (IFRS 9, stress testing, validación d
 - Freddie Mac Single-Family Loan-Level Dataset (SFLLD), Release 48 (oct. 2026), ficheros "sample"
   (50.000 préstamos aleatorios por año de originación). Layout Release 47+:
   31 columnas de originación y 35 de rendimiento, separador '|', sin cabecera.
-- Vintages previstos: 2005-2008, 2012, 2019-2020 (cubren boom, crisis, recuperación y COVID).
+- Vintages: todos los del sample, desde 1999. Para desarrollar se usa un subconjunto: 2005-2008, 2012 y
+  2019-2020 (boom, crisis, recuperación y COVID).
 - Términos de uso: prohibido redistribuir. El repositorio solo contiene código, fixtures
   sintéticos y resultados agregados.
 
@@ -22,23 +23,10 @@ Público objetivo: consultoras de riesgos (IFRS 9, stress testing, validación d
    observables hasta esa fecha y el target default_12m.
 4. EDA agregado y README.
 
-## Definición de default propuesta (a confirmar en la entrevista)
-default_12m = 1 si en los meses t+1...t+12 tras el snapshot ocurre cualquiera de:
-- mora >= 3 meses (90+ días), o
-- estado de mora 'RA' (adquisición REO), o
-- Zero Balance Code en {02, 03, 09, 15}.
-Población de cada snapshot: préstamos vivos ese mes, sin baja previa, sin default previo
-y con estado de mora informado (distinto de 'XX').
-
-## Decisiones abiertas (preguntar en la entrevista)
-- Frecuencia de los snapshots: anual o trimestral (el satélite prefiere trimestral).
-- Prepago (ZBC 01) dentro de la ventana sin default previo: ¿target 0? (convención habitual).
-- Mora en forbearance (Borrower Assistance Plan = F) o por desastre: ¿excluir del default?
-  En 2020 la COVID genera "defaults" espurios. Idea: definición principal + alternativa configurable.
-- Préstamos HARP: ¿incluir o excluir? (configurable).
-- ZBC 96 (defectos) y ventanas incompletas (censura por la derecha): excluir.
-- Qué variables de comportamiento calcular en el snapshot (peor mora en 12 meses, antigüedad,
-  ELTV, UPB actual, flag de modificación...).
+## Definición de default y decisiones de la Fase 1
+Cerradas en la entrevista del 2026-12-20. Este documento no las repite, para evitar contradicciones:
+- Reglas, esquema, parámetros y tests: [SPEC.md](SPEC.md), en especial §Default.
+- Motivos y alternativas descartadas: [decisions/0001-definicion-default-y-poblacion.md](decisions/0001-definicion-default-y-poblacion.md).
 
 ## Requisitos que imponen las fases siguientes
 - La tabla debe incluir loan_id y snapshot_date: la Fase 2 se validará con validación cruzada

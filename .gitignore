@@ -10,7 +10,7 @@ wheels/
 .venv
 
 # --- Datos de Freddie Mac: NUNCA al repositorio (terminos de uso) ---
-data/
+/data/
 *.parquet
 *.duckdb
 *.duckdb.wal

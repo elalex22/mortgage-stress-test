@@ -21,12 +21,14 @@ Estamos en la Fase 1. Proyecto de portfolio orientado a consultoras de riesgos.
 
 # Decisiones de negocio
 - Definición de default, ventana y exclusiones: docs/SPEC.md §Default. No cambiarlas sin actualizar SPEC.md y los tests.
-- Códigos "no disponible" (9999, 999, 99, 9, XX) -> NULL en la capa tipada, nunca en la raw.
+- Códigos "no disponible" -> NULL en la capa tipada, nunca en la raw. Son PROPIOS DE CADA COLUMNA (docs/SPEC.md §2): nunca aplicar una lista global.
 
 # Trampas del SFLLD
 - Hasta 09/2025, delinquency '00' puede significar "ciclo antes del primer pago".
 - Desde la Release 47, en los campos de pérdidas las recuperaciones son negativas y las pérdidas positivas.
-- 'RA' en delinquency = adquisición REO (cuenta como default); 'XX' = no disponible.
+- 'RA' en delinquency = adquisición REO (cuenta como default); 'XX' = no disponible. '09' y '99' son meses de mora reales, NO nulos.
+- Loan Age se reinicia al modificar el préstamo: calcular la antigüedad desde First Payment Date.
+- HARP Indicator = 'Y' significa Relief Refinance; es HARP solo si además el LTV original > 80.
 
 # Forma de trabajar
 - Responder en español y explicar el porqué de las decisiones de diseño.
