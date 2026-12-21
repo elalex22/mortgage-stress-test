@@ -1,0 +1,338 @@
+# 0002. Modelo de PD a 12 meses: muestra, variables, modelos y validación
+
+- **Estado:** aceptada
+- **Fecha:** 2026-12-21
+- **Reglas resultantes:** [SPEC_fase2.md](../SPEC_fase2.md)
+- **Antecedente:** [0001](0001-definicion-default-y-poblacion.md) (decisiones 1-30). La numeración continúa para que
+  "decisión N" sea única en todo el proyecto.
+
+Este registro explica **por qué** se eligió cada opción y qué se descartó. Las decisiones salen de una entrevista en
+seis bloques; en cada pregunta se compararon opciones con sus pros, contras y la práctica habitual. Si una decisión
+cambia, se actualizan a la vez este documento, SPEC_fase2.md y los tests.
+
+Sobre las fuentes: igual que en la 0001, las referencias a Basilea, EBA, BCE e IFRS 9 resumen la práctica conocida y
+**no se han contrastado con el texto original**. También quedan por contrastar la lista de estados con ejecución
+judicial y los nombres exactos de los ficheros de FHFA. Toda la evidencia numérica es agregada (consultas del
+2026-12-21 sobre la tabla `main`).
+
+## Resumen
+
+| # | Tema | Decisión |
+|---|---|---|
+| 31 | Muestreo | Hash de `loan_id`, 25 % de préstamos, todos sus snapshots trimestrales |
+| 32 | Cortes temporales | Desarrollo 2002-03 → 2018-12; OOT 2019-12 → 2025-06 en dos subperiodos |
+| 33 | Validación cruzada | Ventana expansiva por año; 5 folds para seleccionar, 14 para informar |
+| 34 | Test in-time | Préstamos no muestreados; un trozo aparte para calibrar el retador |
+| 35 | LTV indexado | `current_upb` sobre el valor actualizado con el HPI por zip3 o estado |
+| 36 | Desfase del HPI | Trimestre anterior a `t`, también en la base |
+| 37 | ELTV | Solo como contraste desde 2017 |
+| 38 | Serie del HPI | All-transactions en zip3 y estado |
+| 39 | Variables de calendario | Prohibidas como predictores |
+| 40 | DTI y Relief Refinance | Flag aparte; el DTI de las RR con WoE 0 |
+| 41 | Forbearance | Variable con el nulo como "no"; overlay en la moratoria |
+| 42 | Variables externas | SATO y estado judicial; sin incentivo de refinanciación |
+| 43 | Filtros | IV, PSI, correlación, VIF y signo; `ltv_indexed` obligatoria |
+| 44 | Selección final | Forward por Gini medio en los folds temporales |
+| 45 | Monotonía | Obligatoria con forma a priori; pico solo en la antigüedad |
+| 46 | Segmentación | Dos scorecards: al corriente y en mora en `t` |
+| 47 | Implementación | `optbinning` + `statsmodels`, con tests propios sobre sus resultados |
+| 48 | Retador | Un LightGBM único con restricciones monótonas |
+| 49 | Calibración | Media del ciclo, sin recalibrar, más escala maestra de 12 grados |
+| 50 | Aceptación | Bloquea un rojo en el test in-time o en el OOT normal (Gini, PSI) |
+| 51 | Variante `strict` | Se puntúa con el modelo de `main`; no se reentrena |
+| 52 | Modelo final | Congelado en el desarrollo; reestimación como trabajo futuro |
+| 53 | Requisito para la Fase 3 | El satélite se estima sobre el O/E por trimestre, no sobre la tasa bruta |
+
+## Muestra y particiones
+
+### 31. Muestreo: hash del préstamo, 25 %, trimestral
+**Descartado:** todos los préstamos con un snapshot al año; 50 % con un snapshot al año; case-control con pesos.
+- **Evidencia de tamaño:** desde 2002-03 hay 21,8 M filas, 1,26 M préstamos y 204 k defaults (0,93 %). En pandas o
+  scikit-learn ocuparían 7-10 GB de un portátil de 15 GB. El 25 % son unos 5,5 M filas y 51 k defaults (3,5 M y
+  41 k en el desarrollo).
+- **Por préstamo y no por fila:** un default aparece en hasta 4 snapshots. Muestrear filas repartiría un préstamo
+  entre entrenamiento y test, y el test mediría memoria, no generalización.
+- **Hash determinista (SHA-256) y no aleatorio:** la misma muestra en cualquier máquina y ejecución, sin depender de
+  una semilla; `hash()` de Python cambia en cada proceso.
+- **Trimestral y no anual:** el snapshot anual evita el solapamiento (método de cohortes), pero pierde la secuencia
+  de la mora (0 → 1 → 2 meses), que es de lo más informativo, y no encaja con los escenarios trimestrales.
+- **Sin case-control:** con 200 k defaults no hace falta. Exigiría pesos en el WoE, el ajuste y las métricas, y
+  corregir el intercepto: un error clásico de calibración.
+- **Práctica habitual:** los modelos de PD de comportamiento se construyen sobre snapshots periódicos de la cartera,
+  muestreando a nivel de contrato o cliente; el solapamiento se trata agrupando los errores por préstamo.
+- **Coste:** se entrena con una cuarta parte de la información. La fracción es un parámetro.
+
+### 32. Cortes: desarrollo 2002-2018, OOT 2019-12 a 2025-06
+**Descartado:** desarrollo hasta 2015 con dos OOT (2016-2019 y 2019-2025); desarrollo hasta 2021 con OOT 2022-2025.
+- El desarrollo cubre un ciclo completo: burbuja, crisis y recuperación. Basilea pide para la PD una serie larga que
+  incluya una recesión.
+- El OOT es lo más reciente, como lo reservaría un validador.
+- Se informa en dos subperiodos porque no son comparables: la **moratoria** (2019-12 → 2021-03), con la ayuda de la
+  COVID en la ventana, y el **OOT normal** (2021-06 → 2025-06).
+- **Por qué no hasta 2021:** metería la moratoria en el entrenamiento, donde `in_forbearance` tiene el efecto
+  contrario al de 2014-2018, y dejaría un OOT corto y tranquilo.
+- **Por qué no hasta 2015:** se pierden 3 años de desarrollo; los dos subperiodos del OOT dan la misma lectura.
+- **Separación:** 12 meses entre el último snapshot de desarrollo (2018-12) y el primero de OOT (2019-12), para que
+  ninguna etiqueta de entrenamiento vea meses del OOT (SPEC §4.7). Se pierden 3 snapshots de 2019.
+- **Coste:** el OOT más largo está distorsionado por la ayuda; por eso el veredicto solo usa el OOT normal (decisión 50).
+
+### 33. Validación cruzada temporal: ventana expansiva
+**Descartado:** k-fold aleatorio (decidido ya en el contexto de la fase).
+- Fold del año `Y`: entrena con lo anterior a `(Y−1)`-03 y prueba en `Y`. Reproduce lo que pasaría en producción.
+- **El binning se reajusta dentro de cada fold:** con los tramos del desarrollo completo, el fold vería el futuro.
+- **Cinco folds para seleccionar** (2006, 2009, 2012, 2015, 2018) y **catorce para informar** (2005-2018). Con
+  ~30 candidatas, hasta 15 pasos y dos segmentos, el forward con 14 folds supondría miles de ajustes sobre millones
+  de filas: muchas horas en un portátil. Cinco folds cubren antes, durante y después de la crisis.
+- **Lo que se espera ver:** el modelo entrenado hasta 2006 infraestima 2007-2009. Es la evidencia que justifica el
+  satélite de la Fase 3.
+
+### 34. Test in-time con préstamos no muestreados
+**Descartado:** partir la muestra en 70/30; no tener test in-time.
+- La terna train / test in-time / OOT separa dos problemas: el **sobreajuste** (test in-time) y la **deriva
+  temporal** (OOT). Un validador espera las dos.
+- Con el muestreo por hash, el test sale de otros buckets: no le quita datos al entrenamiento.
+- **Precisión al redactar:** la calibración isotónica del retador (decisión 48) se aprendió inicialmente "sobre el
+  test in-time". Eso convertiría sus métricas en métricas dentro de muestra. Se reserva un trozo aparte: buckets
+  [25, 30) para calibrar y [30, 50) para el test.
+
+## LTV indexado
+
+### 35. Fórmula y geografía
+**Descartado:** cruzar por `msa` (decisión 21).
+- El LTV original no ve la caída de precios. El LTV actual sí: un prestatario con patrimonio negativo tiene un
+  incentivo para dejar de pagar. Es la variable por la que un escenario de precios de la Fase 4 mueve la PD.
+- Numerador `current_upb`: el LTV baja con la amortización.
+- **La fecha de originación no existe en el SFLLD:** se aproxima con `first_payment_date − 2 meses`, lo habitual.
+- zip3 si está publicado en los dos trimestres del cociente; si no, el estado en los dos. Mezclar niveles en un mismo
+  cociente compararía índices con bases distintas.
+
+### 36. Desfase: trimestre anterior a `t`
+**Descartado:** el trimestre de `t`; los dos con el contemporáneo como sensibilidad.
+- FHFA publica unos 2 meses después del fin del trimestre. En el snapshot de marzo de 2008, el índice del 1T-2008 no
+  existía. Usarlo incumpliría la regla anti-fuga de SPEC §3. Es lo que haría un banco en producción.
+- **También la base va desfasada:** así el cociente vale 1 cuando el préstamo se puntúa en su trimestre de
+  originación, en lugar de incorporar una variación aún no publicada.
+- **Coste:** el LTV va unos 3 meses por detrás de los precios; en la caída rápida de 2008 se nota.
+
+### 37. ELTV: solo contraste
+**Descartado:** híbrido (nuestro LTV hasta 2017 y ELTV desde entonces); ignorarlo.
+- Una sola definición en todo el periodo. El híbrido crea una ruptura en 2017 que el modelo no distingue de un cambio
+  real, y todo el OOT usaría una variable distinta de la del entrenamiento.
+- El ELTV, con el AVM de Freddie Mac, es una validación externa gratuita de la variable más importante para la Fase 4.
+  Se mide por año y avisa si la correlación o la diferencia se salen de lo razonable.
+
+### 38. Serie: all-transactions en los dos niveles
+**Descartado:** purchase-only en el estado; solo estado desde FRED.
+- A nivel zip3 solo existe la serie all-transactions. Usar la misma en el fallback de estado mantiene la coherencia:
+  el LTV no depende de qué tipo de índice le tocó al préstamo.
+- **Coste:** la serie incluye tasaciones de refinanciaciones, algo más ruidosas que las compraventas. Y FHFA revisa
+  la historia en cada publicación: se usa la actual (limitación documentada).
+
+## Variables
+
+### 39. Sin variables de calendario
+- `snapshot_date`, `vintage` o dummies de año absorberían el ciclo, que es lo que debe explicar el satélite, y no
+  tienen valor en un escenario futuro.
+- La mala calidad de concesión de 2006-2007 debe entrar por las variables del préstamo (FICO, LTV, DTI, SATO), no por
+  una etiqueta de año.
+- Fijado como regla, no preguntado: es la práctica estándar en modelos de PD que alimentan un stress test.
+
+### 40. DTI y Relief Refinance: flag aparte y WoE 0
+**Descartado:** todo dentro del DTI (sin flag); segmentar por Relief Refinance.
+- **Problema:** el 100 % de las Relief Refinance tienen el DTI nulo (decisión 16). La categoría "DTI nulo RR" es
+  idéntica a `is_relief_refinance = 1`: con las dos en la regresión hay colinealidad perfecta.
+- **Solución:** `is_relief_refinance` lleva el efecto del programa; el binning del DTI se ajusta sin las RR y su
+  categoría recibe WoE 0, así que no aporta nada. Cada variable significa una sola cosa.
+- El "DTI nulo en un préstamo normal" (1,73 % de default en el EDA, frente al 0,73 % de las RR) sí es informativo y
+  tiene su propia categoría.
+- **Por qué no segmentar:** el segmento RR es pequeño (unos 4 k defaults en la muestra) y duplicaría el trabajo.
+
+### 41. `in_forbearance`: el nulo como "no", y overlay en la moratoria
+**Descartado:** variable sin overlay; sacarla del modelo y tratarla solo con overlay.
+- La decisión 4 ya pedía que entrara como variable. Con el desarrollo hasta 2018 solo aprende el forbearance
+  individual (2014-2018: entre un 40 % y un 65 % acaba en default; unas 490 filas en la muestra).
+- **El nulo anterior a 2014 va con "no".** Como categoría propia, "no informado" equivaldría a "snapshot anterior a
+  2014": una dummy de calendario disfrazada (decisión 39).
+- **Overlay:** en el OOT moratoria hay 40.932 filas en forbearance y 2.893 defaults (7,1 %); la scorecard predecirá
+  mucho más. Se cuantifica un ajuste post-modelo (O/E de esas filas) y se documenta. En 2020-2021, la EBA, el BCE y los
+  auditores aceptaron overlays para las moratorias en lugar de reestimar los modelos.
+- **Coste:** el overlay no se aplica a la PD guardada; la Fase 3 decide cómo usarlo.
+
+### 42. SATO y estado judicial; sin incentivo de refinanciación
+- **SATO:** el tipo original menos el PMMS del mes de originación. El tipo absoluto depende del año; el diferencial
+  muestra el riesgo que vio el prestamista y que no está en FICO, LTV ni DTI. Es de los predictores más potentes en la
+  literatura sobre hipotecas y es estático, no macro.
+- **Precisión al redactar:** se usa el PMMS a 15 años para plazos de hasta 180 meses y el de 30 años para el resto.
+  Comparar un préstamo a 15 años con el tipo a 30 inflaría su SATO negativo.
+- **Estado judicial:** rasgo estructural (proceso de ejecución más largo, otro calendario de REO y bajas), no
+  cíclico. Es la alternativa a 50 dummies de estado, que absorberían el ciclo regional del satélite por estado.
+- **Incentivo de refinanciación (descartado):** el tipo actual menos el de mercado predice bien el default de
+  prestatarios atrapados en 2008-2010, pero depende del tipo de mercado, que es macro: se solaparía con el satélite y
+  obligaría a proyectar tipos en cada escenario de la Fase 4.
+
+### 43. Filtros: IV, PSI, correlación, VIF y signo
+- Paquete estándar (Siddiqi, *Credit Risk Scorecards*): IV ≥ 0,02; PSI por año < 0,25; |ρ| entre WoE ≤ 0,7, con la
+  de mayor IV; VIF < 5; coeficientes con el signo esperado.
+- **IV alto no es fuga aquí:** las variables de mora tienen IV > 1 de forma legítima.
+- **El filtro de PSI cumple su función con los tipos de interés:** el tipo original y el actual siguen el nivel de
+  tipos de cada año, y es lógico que caigan; el SATO lleva la parte de riesgo.
+- **`ltv_indexed` es obligatoria en los dos segmentos y queda exenta de los filtros de PSI y de correlación**
+  (propuesta al redactar, confirmada por el usuario el 2026-12-21).
+  - **Exenta del PSI** porque su PSI es alto por diseño: se mueve con el ciclo de precios de la vivienda. Ese
+    movimiento no es inestabilidad del modelo, sino la información que se quiere capturar. El PSI se informa.
+  - **Exenta de la correlación, y siempre gana:** si `orig_ltv` y `ltv_indexed` son redundantes (|ρ| > 0,7 entre sus
+    WoE), **sale `orig_ltv`, nunca la indexada**, aunque `orig_ltv` tenga más IV. La regla general ("se queda la de
+    mayor IV") se invierte solo para las variables obligatorias.
+  - **Motivo:** el proyecto es un stress test. En la Fase 4, un escenario de caída de precios solo puede mover la PD a
+    través de una variable que dependa del precio actual de la vivienda. El LTV original es fijo desde la firma: con
+    él en el modelo, una caída del 30 % de los precios dejaría la PD igual. Elegir entre las dos por IV optimizaría la
+    discriminación histórica a costa de la capacidad del modelo de responder a escenarios, que es su uso principal.
+  - **Coste:** puede perderse algo de discriminación si `orig_ltv` ordenaba un poco mejor en la historia. Si el IV de
+    `ltv_indexed` es bajo en un segmento, es un hallazgo del informe, no un motivo para quitarla.
+  - **Consecuencia:** como la PD ya lleva el efecto del precio de la vivienda, el satélite de la Fase 3 no puede
+    estimarse sobre la tasa de default bruta (decisión 53).
+  - Test S04b.
+
+### 44. Selección final: forward por Gini en CV temporal
+**Descartado:** stepwise por p-valor o AIC; Lasso sobre los WoE.
+- Con 3,5 M de filas, todo es significativo: el stepwise por p-valor lo mete todo.
+- El criterio de Gini fuera de tiempo premia lo que generaliza en el tiempo y es fácil de documentar y reproducir.
+  Se para con una mejora < 0,5 pp o 15 variables.
+- El Lasso elige bien, pero sus coeficientes encogidos tienen sesgo y son poco habituales en una scorecard
+  regulatoria.
+- Durante la selección se usa `scikit-learn` por velocidad; el modelo final, `statsmodels`.
+
+### 45. Monotonía obligatoria con forma a priori
+**Descartado:** monotonía preferida con excepciones decididas al ver los datos; binning libre.
+- La práctica supervisora (guía TRIM del BCE, directrices de la EBA) pide que los factores de riesgo tengan una
+  relación con sentido económico. Los dientes de sierra suelen ser inestables fuera de muestra.
+- Las formas se fijan **antes** de mirar los datos: una excepción decidida después es difícil de defender.
+- **Única excepción: la antigüedad**, con forma de pico. Las hipotecas impagan sobre todo entre los años 2 y 5;
+  forzarla a monótona destruiría la señal.
+- **Evidencia sobre el LTV 91-95 %.** En el EDA, el tramo 91-95 (1,32 %) sale por debajo del 81-90 (1,39 %). Por
+  periodo:
+
+  | Snapshots | 81-90 | 91-95 | > 95 |
+  |---|---|---|---|
+  | 2002-2006 | 1,62 | 2,17 | 2,54 |
+  | 2007-2010 | 4,11 | 4,31 | 6,32 |
+  | 2011-2014 | 1,63 | 1,65 | 1,97 |
+  | 2015-2018 | 0,62 | 0,61 | 1,11 |
+  | 2019-2025 | 0,63 | 0,84 | 0,99 |
+
+  Dentro de cada periodo la relación es monótona o plana. La irregularidad del agregado es una **paradoja de
+  Simpson**: los 91-95 pesan más en los años tranquilos. Forzar la forma creciente es correcto.
+
+### 46. Dos scorecards por estado de mora
+**Descartado:** un modelo con validación por segmento; scorecard más tabla de tasas para la mora (pool approach).
+- **Evidencia (desarrollo):** al corriente, 14,2 M filas y 0,72 % de default; en mora, 193 k filas (1,3 %) y 32,3 %
+  de default, con el 38 % de los defaults.
+- Un logit aditivo con WoE no capta la interacción principal: el FICO discrimina mucho entre préstamos al corriente y
+  poco entre los que deben dos meses. Con un solo modelo, la mora domina el score y el segmento en mora sale mal
+  calibrado.
+- **Práctica habitual:** los modelos de comportamiento hipotecario se segmentan por estado de mora; encaja con IFRS 9,
+  donde 30 días de mora es un disparador de Stage 2.
+- **El pool approach** es muy transparente, pero ignora el resto de variables en el segmento con más defaults.
+- **Coste:** dos binnings, dos selecciones y dos validaciones.
+
+## Modelos y calibración
+
+### 47. `optbinning` + `statsmodels`, con tests propios
+**Descartado:** binning propio; binning propio contrastado con `optbinning`.
+- `optbinning` es la librería abierta de referencia en consultoría para binning con restricciones de forma, valores
+  especiales y nulos.
+- **Condición del usuario:** tests propios sobre sus resultados con fixtures sintéticos (forma fijada, mínimo de
+  préstamos por tramo, WoE e IV recalculados a mano, DTI nulo RR con WoE 0, DTI nulo normal como categoría), y una
+  explicación de cómo elige los cortes ([optbinning_cortes.md](../optbinning_cortes.md)). Se usa la librería, pero
+  se comprueba que hace lo que la spec dice.
+- `optbinning` no sabe asignar "WoE 0" a una categoría: el DTI se ajusta sin las RR y el 0 se asigna al transformar.
+- `statsmodels` da errores estándar agrupados por préstamo, necesarios por el solapamiento de ventanas (SPEC §4.7).
+- **Coste:** dependencia pesada (OR-Tools, unos 100 MB).
+
+### 48. Retador: un LightGBM único y monótono
+**Descartado:** LightGBM sin restricciones; dos LightGBM (monótono y libre).
+- **Único para los dos segmentos:** si iguala a las dos scorecards, la segmentación captó la interacción principal; si
+  las supera claramente, queda señal sin usar.
+- **Monótono:** con las mismas formas que la scorecard, la comparación es justa y el modelo es defendible. LightGBM no
+  admite la forma de pico: la antigüedad queda libre.
+- **Práctica habitual:** en banca, el machine learning se usa sobre todo como retador o *benchmark* del modelo
+  regulatorio (la EBA lo recoge en su seguimiento del ML en IRB).
+- SHAP con las contribuciones nativas de LightGBM, sin añadir la librería `shap`.
+
+### 49. Calibración: media del ciclo y escala maestra
+**Descartado:** sin escala maestra; anclar a una tasa de largo plazo definida aparte.
+- Un logit con intercepto ya reproduce la tasa media del desarrollo. Esa media mezcla los años tranquilos y la crisis:
+  es una PD "de media del ciclo", el punto de partida que el satélite convierte en PiT.
+- **Escala maestra de 12 grados con límites fijos** (desde 0,05 %, doblando): permite el informe por grado típico de
+  una validación IRB, y no cambia entre ejecuciones porque no se ajusta a los datos.
+- **Anclar a una tasa de largo plazo** obligaría a elegir qué años y con qué pesos; en este proyecto esa elección
+  corresponde al satélite.
+- Puntos: 600 a odds 50:1, PDO 20; solo presentación.
+- **Retador:** isotónica sobre un trozo reservado del desarrollo (decisión 34).
+
+### 50. Aceptación: qué bloquea
+**Descartado:** que solo bloquee la discriminación; todo descriptivo.
+- **Bloquea:** un rojo en el test in-time (cualquier dimensión), un rojo de Gini o PSI en el OOT normal, o Gini < 60 %
+  en el segmento al corriente.
+- **Se documenta como evidencia, sin bloquear:** los rojos de calibración por año (crisis), los del OOT moratoria y
+  los del OOT normal. Una PD de media del ciclo **debe** fallar en calibración por año: si no fallara, no haría falta
+  el satélite.
+- **Umbrales:** caída de Gini 5 / 10 pp, |O/E − 1| 20 / 50 %, PSI 0,10 / 0,25. Las bandas de PSI son las habituales
+  en la industria; las de Gini y O/E son juicio experto, como las de la Fase 1.
+- **Jeffreys solo informa:** el BCE lo usa en sus instrucciones de validación IRB, pero con millones de filas rechaza
+  desviaciones sin importancia. Hosmer-Lemeshow no se usa por la misma razón.
+- **Retador > campeón en más de 5 pp de Gini:** hallazgo que se investiga, no un cambio de campeón.
+
+### 51. `strict`: se puntúa, no se reentrena
+**Descartado:** reentrenar con `strict`; ignorarla.
+- En el desarrollo, `main` y `strict` coinciden hasta 2013 y casi del todo hasta 2018: un modelo `strict` saldría
+  prácticamente igual.
+- La diferencia está en 2019-2021, el OOT. Puntuar `strict` con el modelo `main` muestra cómo una definición que cuenta
+  la mora con ayuda dispara la tasa observada sin que la PD lo anticipe.
+
+### 52. Modelo final congelado
+**Descartado:** reestimar con 2002-2024 como modelo final.
+- El OOT sigue describiendo al modelo que se usa, y la moratoria no entra en los coeficientes.
+- La Fase 3 verá PD fuera de muestra en 2019-2025.
+- **Trabajo futuro (pedido por el usuario):** reestimar con desarrollo + OOT, con las mismas variables y tramos, solo
+  para medir la estabilidad de los coeficientes en el informe.
+
+## Requisitos para fases siguientes
+
+### 53. El satélite de la Fase 3 se estima sobre el O/E por trimestre
+**Descartado:** estimarlo sobre la tasa de default bruta por trimestre.
+- **Origen:** pedido por el usuario al confirmar la decisión 43.
+- **El problema es el doble conteo.** `ltv_indexed` usa el HPI, así que la PD de la scorecard ya sube cuando caen los
+  precios. Un satélite sobre la tasa bruta con el HPI como variable volvería a atribuir al HPI ese mismo efecto. En un
+  escenario de la Fase 4, la caída de precios subiría la PD dos veces: por el LTV dentro de la scorecard y por el
+  multiplicador del satélite. Las pérdidas del stress test quedarían sobreestimadas.
+- **También evita confundir composición con ciclo.** La tasa bruta cambia si cambia la mezcla de la cartera (más FICO
+  bajo, más préstamos en mora), y eso ya lo explica la scorecard.
+- **Qué significa en la práctica:** `O/E(t) = defaults observados / Σ PD_scorecard` en cada trimestre, con la
+  scorecard congelada (decisión 52). El satélite explica solo el ciclo que la PD no explica; el HPI puede entrar, pero
+  como efecto adicional al del LTV. Un logit con `logit(PD_scorecard)` como *offset* es una forma equivalente.
+- **Práctica habitual:** en los modelos satélite de stress test y de IFRS 9 es común modelizar el desplazamiento de
+  la PD respecto a la del modelo de rating (en escala logit o como cociente), no la tasa bruta, precisamente para no
+  repetir los efectos que ya llevan los factores de riesgo del modelo.
+- **Lo que entrega la Fase 2:** `reports/pd_model/oe_by_quarter_{v}.csv` (agregado, con `disclosure`) y las PD fila a
+  fila en `data/processed/pd_scores/` (SPEC_fase2 §8.2 y §12; test R07).
+- **Comprobación prevista para la Fase 3:** con datos sintéticos donde el default depende solo del LTV indexado, el
+  satélite sobre el O/E debe dar un coeficiente del HPI ≈ 0, y uno sobre la tasa bruta, no.
+- **Coste:** el satélite depende de la scorecard congelada. Si la scorecard cambia, hay que volver a estimarlo.
+
+## Detalles fijados al redactar
+
+No se preguntaron en la entrevista; se comunicaron al usuario y se pueden cambiar.
+
+1. **Folds:** 5 para seleccionar (2006, 2009, 2012, 2015, 2018) y 14 para informar (2005-2018), por coste (decisión 33).
+2. **El OOT se evalúa con todos los préstamos**, no solo con la muestra: es fuera de tiempo, no fuera de muestra.
+3. **Puntos:** 600 a odds 50:1, PDO 20.
+4. **Overlay:** O/E de las filas en forbearance del OOT moratoria, por segmento; documentado, no aplicado.
+5. **Salidas:** la scorecard en JSON en `reports/pd_model/` (agregados); el LightGBM en `models/`, fuera del repo.
+6. **Dependencias nuevas:** optbinning, statsmodels, scikit-learn y lightgbm. Descargas con `urllib`.
+7. **Hash SHA-256** y no `hash()` de Python ni de DuckDB (decisión 31).
+8. **Isotónica en buckets reservados**, no en el test in-time (decisión 34).
+9. **PMMS a 15 años** para plazos de hasta 180 meses (decisión 42).
+10. **`ltv_indexed` obligatoria** y exenta de PSI y correlación (decisión 43). Confirmado por el usuario.
+11. **`is_disaster_delinquency` fuera de las candidatas:** muy pocos casos fuera de 2017; trabajo futuro.
+12. **Binning:** 20 pretramos, 8 tramos como máximo, 5 % de las filas y 50 eventos por tramo como mínimo.
