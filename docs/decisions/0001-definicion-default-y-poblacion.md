@@ -37,6 +37,9 @@ original**; conviene hacerlo antes de citarlas en el informe de la Fase 5.
 | 20 | `vantage_score` | Nulo estructural en todos los vintages; fuera de la Fase 2 |
 | 21 | Cruce con el índice de precios | Por `zip3` o estado, no por `msa` |
 | 22 | Ventana de la LGD | Solo años de baja con pérdidas bien informadas |
+| 23 | Historial de mora | Solo meses desde el primer pago |
+| 24 | `exclude_harp` con `is_harp` nulo | El préstamo se queda |
+| 25 | Validación de los parámetros del target | Antes de implementar el target |
 
 ## Qué cuenta como default
 
@@ -212,6 +215,34 @@ agregada.
   año y de si la liquidación ha terminado.
 - **Consecuencia para la Fase 4:** fijar una ventana de años de baja con pérdidas bien informadas y excluir las
   bajas recientes que aún no se han liquidado. El corte exacto se decide con estos datos al empezar la fase.
+
+## Precisiones al escribir los tests del target (2026-12-21)
+
+Huecos de la SPEC encontrados al traducir §7 a tests, antes de implementar nada.
+
+### 23. Historial de mora: solo desde el primer pago
+**Descartado:** contar todo registro con estado conocido.
+- Las variables `max_delinquency_12m`, `months_delinquent_12m` y `months_observed_12m` miran de `t-11` a `t`. Un
+  préstamo con registros antes del primer pago tendría ahí meses con `00` (o `XX` desde 10/2025) que no describen
+  ningún pago: todavía no se debía nada.
+- Contarlos inflaría `months_observed_12m` con meses sin información y diría "al corriente" donde no había nada que pagar.
+- Es coherente con P2 (decisión 8) y con la decisión 17: el mes previo al primer pago es estructural.
+- **Consecuencia:** `months_observed_12m <= loan_age_months`. Caso V11.
+
+### 24. `exclude_harp` con `is_harp` nulo: el préstamo se queda
+**Descartado:** excluirlo por precaución.
+- `is_harp` es nulo en una Relief Refinance sin LTV: no se puede saber si supera el 80 %.
+- Excluir solo los HARP confirmados no descarta préstamos por un dato que falta. El caso afecta a pocos préstamos, y
+  el parámetro está desactivado por defecto.
+- **Coste:** con `exclude_harp: true` puede quedar dentro algún HARP real sin LTV. Caso P11.
+
+### 25. Los parámetros del target se validan antes de implementar el target
+**Descartado:** dejar la validación pendiente junto con el resto del target.
+- Los bloques nuevos de `configs/phase1.yaml` no pueden añadirse sin el código que los lee: `load_config` rechaza las
+  claves desconocidas, que suelen ser erratas.
+- S05 y S06 son errores de configuración, no del cálculo del target. Por eso están en `test_config.py` y ya pasan.
+- Cada mensaje de error nombra la clave que falla. Así, el test comprueba que se rechaza por el motivo que prueba
+  el caso y no por otro.
 
 ## Detalles fijados al redactar
 

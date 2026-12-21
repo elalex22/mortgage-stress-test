@@ -242,6 +242,10 @@ Clave única: (`loan_id`, `snapshot_date`) dentro de cada variante.
 `months_observed_12m` acompaña a las dos variables de mora: "0 meses en mora" no significa lo mismo con 2
 meses de historial que con 12.
 
+**El historial empieza en el primer pago.** Las tres columnas `_12m` solo cuentan meses con `period >= first_payment_date`.
+Antes del primer pago no se exigía nada: su `00` (o su `XX` desde 10/2025) no describe el comportamiento del
+prestatario. Por eso `months_observed_12m <= loan_age_months`.
+
 **Regla contra la fuga de información:** todas las columnas, salvo las de resultados, se calculan con datos de
 periodo menor o igual que `t`.
 
@@ -285,7 +289,10 @@ Un préstamo está en la población de `t` si cumple **todas** las condiciones:
 | P3 | Sin código de baja en `t` | `terminated_at_snapshot` |
 | P4 | Sin evento de default en ningún mes `<= t` | `prior_default` |
 | P5 | Estado de mora conocido en `t` | `unknown_status_at_snapshot` |
-| P6 | Si `exclude_harp` es verdadero, no es HARP | `harp_excluded` |
+| P6 | Si `exclude_harp` es verdadero, `is_harp` no es verdadero | `harp_excluded` |
+
+P6 solo excluye los HARP confirmados. Una Relief Refinance sin LTV tiene `is_harp` nulo y se queda: no se descarta un
+préstamo por algo que no se puede comprobar.
 
 P4 hace el default **absorbente**: tras el primer evento, el préstamo no vuelve aunque se cure. Como depende
 de §4.1, la población de `strict` es distinta de la de `main`.
@@ -333,6 +340,17 @@ Cada fila excluida tiene **un solo motivo**: el primero en el orden P2, P3, P4, 
 Debe cumplirse: `candidatas = filas finales + suma de exclusiones`.
 
 Las fechas censuradas se listan aparte, con el motivo `incomplete_window`.
+
+`uv run python -m mortgage_stress_test.data.target --variant main` (o `strict`) lee interim y escribe:
+
+| Fichero | Contenido |
+|---|---|
+| `data/processed/modeling_table/variant={v}/data.parquet` | La tabla de la variante |
+| `reports/target/funnel_{v}.csv` | Una fila por `snapshot_date`: candidatas, filas excluidas por motivo y filas finales |
+| `reports/target/censored_{v}.csv` | Fechas censuradas, con los préstamos que tienen registro en ellas |
+
+Los CSV aplican la supresión de celdas pequeñas de §5.3; Q9 comprueba el embudo con los valores reales. Se publica
+todo o nada: con un error Q9, processed y reports quedan como estaban.
 
 ### 4.7 Limitaciones conocidas
 
@@ -476,6 +494,10 @@ quality_thresholds:
   `absorbing`.
 - El nombre `default_12m` supone un horizonte de 12. Con otro `horizon_months`, la Fase 1 debe dar error en
   lugar de guardar un target mal etiquetado.
+- Otras reglas de validación: los ZBC deben estar en el dominio de Q7, sin `01` (es un prepago) y sin repetirse entre
+  `default_zbc` y `ambiguous_exit_zbc`; `dpd_threshold >= 1`; `0 <= max_unknown_months < horizon_months`;
+  `exempt_assistance_plans` solo admite F, R y T; `variants` tiene exactamente `main` y `strict`. Cada mensaje de error
+  nombra la clave que falla.
 - El vintage 2026 no se carga: con la Release 48 no aportaría filas a la tabla, porque aún no tiene ventanas completas.
 
 ## 7. Criterios de aceptación
@@ -519,6 +541,8 @@ Hay un test por regla, siempre con fixtures sintéticos.
 | P08 | P1 | Baja en 2014-12 | Sin fila candidata en `t` |
 | P09 | Mora leve | Mora 2 en `t`, después 0 | Incluida, 0 |
 | P10 | P6 | Préstamo HARP con `exclude_harp` falso y verdadero | Incluida; excluida: `harp_excluded` |
+| P11 | P6, nulo | Relief Refinance sin LTV (`is_harp` nulo), con `exclude_harp` verdadero | Incluida, 0 |
+| P12 | P2 antes que P5 | Primer pago en 2015-04, registros desde 2015-03 y `XX` en 2015-03 | Excluida: `before_first_payment` |
 
 ### 7.3 Prepago
 
@@ -562,6 +586,10 @@ Hay un test por regla, siempre con fixtures sintéticos.
 | A11 | Hueco | Sin registro 2 meses y después reaparece al corriente | 0 |
 | A12 | Hueco | Sin registro 3 meses y después reaparece al corriente | Excluida: `too_many_unknown_months` |
 | A13 | Suma | 2 meses `XX` y 1 mes sin registro | Excluida: `too_many_unknown_months` |
+| A14 | Desaparición, borde | Último registro en 2016-03 (`t+12`), sin código | Incluida, 0 |
+| A15 | R2 antes que R3 | 3 meses `XX` desde 2015-05 y ZBC 96 en 2015-09 | Excluida: `ambiguous_exit` |
+
+P12 es el patrón real de los vintages 2024-2025 (decisión 17 del registro): el mes previo al primer pago llega como `XX`.
 
 ### 7.6 Fechas y censura
 
@@ -574,7 +602,9 @@ Hay un test por regla, siempre con fixtures sintéticos.
 | S05 | `prior_default_policy: cure` | Error al validar la configuración |
 | S06 | `horizon_months: 24` | Error al validar la configuración |
 
-### 7.7 Variables (`tests/test_features.py`)
+S05 y S06 están en `tests/test_config.py`: son errores de la configuración, que se valida al arrancar.
+
+### 7.7 Variables (`tests/test_target.py`)
 
 | ID | Caso | Esperado |
 |---|---|---|
@@ -586,8 +616,12 @@ Hay un test por regla, siempre con fixtures sintéticos.
 | V06 | Modificación en 2013 con `loan_age_reported` reiniciado | `loan_age_months` en `t` = 63 |
 | V07 | Relief Refinance `Y` con LTV 80, 81 y nulo | `is_harp` falso, verdadero y `NULL` |
 | V08 | Relief Refinance `N` con LTV 95 | `is_harp` falso |
-| V09 | `t` = 2013-12 | `in_forbearance` e `is_disaster_delinquency` son `NULL` |
+| V09 | `t` = 2013-12 y `t` = 2014-03 | `in_forbearance` e `is_disaster_delinquency` son `NULL`; después, falsos |
 | V10 | `modification_flag` vacío, `Y` y `P` en `t` | `is_modified` falso, verdadero y verdadero |
+| V11 | Registros desde 2015-03, primer pago en 2015-04, `t` = 2015-06 | `months_observed_12m` = 3 |
+
+En V01, los motivos de exclusión de la población (P2-P6) tampoco pueden cambiar, porque dependen solo de datos hasta `t`;
+solo pueden cambiar R2 y R3.
 
 ### 7.8 Ingesta y calidad (`tests/test_ingest.py`, `tests/test_quality.py`, `tests/test_quality_report.py`)
 
@@ -622,6 +656,7 @@ Hay un test por regla, siempre con fixtures sintéticos.
 | G03 | El embudo cuadra en cada fecha y variante |
 | G04 | Se cumplen las propiedades entre `main` y `strict` de §4.5 |
 | G05 | Dos ejecuciones con la misma configuración producen la misma tabla |
+| G06 | Ningún `loan_id` en `reports/target/` ni en la terminal |
 
 ### 7.10 La Fase 1 está terminada cuando
 

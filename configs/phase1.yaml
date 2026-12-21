@@ -5,6 +5,32 @@ data:
   vintages_dev: [2005, 2006, 2007, 2008, 2012, 2019, 2020]
   vintages_full: {from: 1999, to: 2025}
 
+# Fechas de snapshot y ventana del target (SPEC §4.2).
+snapshots:
+  snapshot_frequency: quarterly    # quarterly | monthly
+  horizon_months: 12               # único valor admitido: el target se llama default_12m
+  representative_from: null        # "YYYY-MM"; pendiente del EDA
+
+# Evento de default y resultado de la ventana (SPEC §4.1 y §4.4). Los ZBC van entre comillas: sin ellas, YAML lee
+# 02 como el número 2.
+default:
+  dpd_threshold: 3                 # meses de mora (90+ días)
+  default_zbc: ["02", "03", "09", "15"]
+  ambiguous_exit_zbc: ["16", "96"]
+  max_unknown_months: 2
+  prior_default_policy: absorbing  # único valor admitido en la Fase 1
+  exempt_assistance_plans: ["F"]   # planes que eximen de E1 cuando la variante exime
+  exempt_disaster: true
+
+# Población (SPEC §4.3).
+population:
+  exclude_harp: false
+
+# Variantes (SPEC §4.5): cada ejecución genera la tabla de una.
+variants:
+  main: {exempt_forbearance: true}
+  strict: {exempt_forbearance: false}
+
 quality_thresholds:
   max_null_pct_key_fields: 10.0
   max_orig_without_perf_pct: 0.5

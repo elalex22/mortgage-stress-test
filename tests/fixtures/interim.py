@@ -6,8 +6,25 @@ from pathlib import Path
 import duckdb
 from fixtures.sflld import SyntheticLoan, write_sample
 
-from mortgage_stress_test.data.config import Config
+from mortgage_stress_test.data.config import Config, TargetConfig
 from mortgage_stress_test.data.ingest import IngestReport, ingest
+
+# Valores por defecto de SPEC §6. Están escritos aquí y no leídos de configs/, para que un cambio en el YAML del
+# repositorio no altere en silencio lo que comprueban los tests.
+TARGET = TargetConfig(
+    snapshot_frequency="quarterly",
+    horizon_months=12,
+    representative_from=None,
+    dpd_threshold=3,
+    default_zbc=("02", "03", "09", "15"),
+    ambiguous_exit_zbc=("16", "96"),
+    max_unknown_months=2,
+    prior_default_policy="absorbing",
+    exempt_assistance_plans=("F",),
+    exempt_disaster=True,
+    exclude_harp=False,
+    exempt_forbearance={"main": True, "strict": False},
+)
 
 CONFIG = Config(
     performance_cutoff=date(2026, 6, 1),
@@ -21,6 +38,7 @@ CONFIG = Config(
     max_disappeared_pct=0.5,
     max_wrong_loss_sign_pct=5.0,
     max_loan_id_mismatch_pct=0.05,
+    target=TARGET,
 )
 
 

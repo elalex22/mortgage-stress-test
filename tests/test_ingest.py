@@ -19,6 +19,23 @@ data:
   vintage_set: dev
   vintages_dev: [2005, 2007]
   vintages_full: {from: 2005, to: 2010}
+snapshots:
+  snapshot_frequency: quarterly
+  horizon_months: 12
+  representative_from: null
+default:
+  dpd_threshold: 3
+  default_zbc: ["02", "03", "09", "15"]
+  ambiguous_exit_zbc: ["16", "96"]
+  max_unknown_months: 2
+  prior_default_policy: absorbing
+  exempt_assistance_plans: ["F"]
+  exempt_disaster: true
+population:
+  exclude_harp: false
+variants:
+  main: {exempt_forbearance: true}
+  strict: {exempt_forbearance: false}
 quality_thresholds:
   max_null_pct_key_fields: 10.0
   max_orig_without_perf_pct: 0.5
