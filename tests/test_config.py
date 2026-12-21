@@ -39,6 +39,8 @@ def test_repository_target_config():
     assert (target.snapshot_frequency, target.horizon_months) == ("quarterly", 12)
     # Fijado con el EDA de los datos reales (decisión 29): primera fecha con 4 vintages de cuota >= 5 %.
     assert target.representative_from == date(2002, 3, 1)
+    # Primera fecha en que la antigüedad media varía menos de 1 mes en un año: sensibilidad de la Fase 3.
+    assert target.sensitivity_from == date(2013, 3, 1)
     assert target.dpd_threshold == 3
     assert target.default_zbc == ("02", "03", "09", "15")
     assert target.ambiguous_exit_zbc == ("16", "96")
@@ -86,6 +88,13 @@ def test_s06_horizon_must_be_12(tmp_path):
         ("snapshots", "horizon_months", True),
         ("snapshots", "representative_from", "2005"),
         ("snapshots", "representative_from", 2005),
+        ("snapshots", "sensitivity_from", "2013"),
+        (
+            "snapshots",
+            "sensitivity_from",
+            "2002-03",
+        ),  # igual que representative_from: no prueba nada
+        ("snapshots", "sensitivity_from", "1999-03"),  # anterior
         ("snapshots", "frequency", "quarterly"),
         # Evento de default y resultado de la ventana (SPEC §4.1 y §4.4)
         ("default", "dpd_threshold", 0),
@@ -134,6 +143,7 @@ def test_valid_alternatives_are_accepted(tmp_path):
     content["snapshots"] |= {
         "snapshot_frequency": "monthly",
         "representative_from": "2003-03",
+        "sensitivity_from": None,
     }
     content["default"] |= {
         "ambiguous_exit_zbc": [],
@@ -147,9 +157,20 @@ def test_valid_alternatives_are_accepted(tmp_path):
     target = load_config(path).target
     assert target.snapshot_frequency == "monthly"
     assert target.representative_from == date(2003, 3, 1)
+    assert target.sensitivity_from is None
     assert (target.ambiguous_exit_zbc, target.exempt_assistance_plans) == ((), ())
     assert (target.max_unknown_months, target.exempt_disaster) == (0, False)
     assert target.exclude_harp is True
+
+
+def test_sensitivity_from_needs_representative_from(tmp_path):
+    """Sin representative_from no hay inicio con el que comparar: la sensibilidad no tiene sentido."""
+    content = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
+    content["snapshots"]["representative_from"] = None
+    path = tmp_path / "config.yaml"
+    path.write_text(yaml.safe_dump(content), encoding="utf-8")
+    with pytest.raises(ConfigError, match="sensitivity_from"):
+        load_config(path)
 
 
 def test_missing_file_or_section_fails(tmp_path):

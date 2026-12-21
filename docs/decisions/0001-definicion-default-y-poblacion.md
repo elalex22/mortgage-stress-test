@@ -43,7 +43,7 @@ original**; conviene hacerlo antes de citarlas en el informe de la Fase 5.
 | 26 | Ventanas temporales | En meses de calendario (`RANGE`), no en registros (`ROWS`) |
 | 27 | Cálculo de los meses desconocidos | Meses por resolver menos meses conocidos |
 | 28 | Fechas del embudo | Las que tienen candidatas |
-| 29 | `representative_from` | Primera fecha con ≥ 4 vintages de cuota ≥ 5 %: **2002-03** con los datos reales |
+| 29 | `representative_from` | Primera fecha con ≥ 4 vintages de cuota ≥ 5 %: **2002-03** con los datos reales; sensibilidad de la Fase 3 desde **2013-03** |
 | 30 | Embudo por año en el EDA | Desde los CSV publicados; lo oculto, como categoría propia |
 
 ## Qué cuenta como default
@@ -66,6 +66,28 @@ original**; conviene hacerlo antes de citarlas en el informe de la Fase 5.
 - **Práctica habitual:** en 2020 la EBA aceptó que las moratorias generales no activaran el default de forma automática.
 - **Coste:** los campos solo existen desde 01/2014, así que la definición no es del todo homogénea en el tiempo.
   La variante `strict` mide cuánto importa.
+- **Evidencia (EDA del 2026-12-21, `reports/eda/forbearance_effect.csv`).** Las filas *solo en `main`* son
+  snapshots que `strict` ya no ve, porque daba el préstamo por impagado (mora de 90+ días con ayuda) y el default
+  es absorbente. Su tasa de default en `main` dice qué pasa al terminar la ayuda:
+
+  | Años | Filas solo en `main` | % default en `main` | Lectura |
+  |---|---|---|---|
+  | 1999-2013 | 0 | - | La ayuda no se informa: las variantes coinciden |
+  | 2014-2016 | 67 / 142 / 163 | 65,7 / 62,7 / 54,6 | Forbearance individual: la mayoría acaba en default |
+  | 2017 | 655 | 40,3 | Huracanes Harvey, Irma y María |
+  | 2018-2019 | 1.663 / 1.441 | 14,7 / 11,5 | Transición |
+  | 2020-2021 | 27.337 / 38.643 | 6,9 / 9,4 | Moratoria general por la COVID: más del 90 % no impaga |
+  | 2022-2025 | 12.298-30.081 | 5,2-5,8 | Cola de la COVID |
+
+  - **La exención está justificada donde más pesa.** En 2019-2020 la tasa anual de `strict` (2,2-2,4 %) es
+    5 veces la de `main` (0,38-0,43 %), y de los préstamos que `strict` da por impagados en 2020-2021 solo un
+    7-9 % llega a un default real. Contarlos habría enseñado al satélite un pico de default que no existió.
+  - **Antes de la COVID la ayuda sí anticipa el default:** un 55-66 % en 2014-2016. Aquí la exención retrasa el
+    evento en vez de evitar un falso positivo; el volumen es pequeño (menos de 200 filas al año).
+  - **Consecuencia para la Fase 2:** `in_forbearance` debe entrar como variable, y su efecto depende de la época
+    (individual frente a general). Un único coeficiente para todo el periodo lo mezclaría.
+  - **Control de coherencia:** *solo en `strict`* vale 0 hasta 2018 y como mucho 21 filas desde 2019. Solo
+    aparece por R2/R3 (SPEC §4.5), como estaba previsto.
 
 ### 6. Modificación: no es default
 **Descartado:** contarla como default, o añadir otro parámetro.
@@ -308,8 +330,26 @@ Decisiones de `data/eda.py` (SPEC §8). El EDA no cambia el target: decide cómo
   desde 2003-03 (mínimos en 2013-12 y 2024-09 a 2025-03). El corte único no depende de una fecha frontera.
 - **Qué implica:** quedan fuera de la interpretación las 12 fechas de 1999-2001, con una cartera de 1 a 3 cohortes
   con peso, muy jóvenes (antigüedad media de 1 a 16,5 meses). La crisis de 2008-2009 y la COVID quedan dentro.
-- **Límite conocido:** 4 vintages en 2002 no son una cartera madura (la cuota máxima sigue en el 41 %). La regla
-  quita lo claramente no representativo; la Fase 2 decidirá si además pondera o recorta por antigüedad.
+- **Límite conocido: en 2002-03 la antigüedad media es de 17 meses,** muy por debajo de una cartera madura (unos
+  48 meses en 2012-2015 y entre 47 y 63 desde entonces), y la cuota máxima sigue en el 41 %. Los préstamos
+  hipotecarios impagan sobre todo entre el segundo y el quinto año, así que las tasas de 2002-2005 salen de una
+  cartera que aún no ha llegado a su edad de más riesgo. La regla quita lo claramente no representativo, pero no
+  iguala la madurez.
+- **Sensibilidad prevista para la Fase 3: inicio en `2013-03`** (`snapshots.sensitivity_from`). Es la primera
+  fecha en la que **la antigüedad media varía menos de 1 mes respecto a la del mismo trimestre del año anterior**:
+
+  | Snapshot | 2009-03 | 2010-03 | 2011-03 | 2012-03 | 2012-12 | **2013-03** | 2014-03 |
+  |---|---|---|---|---|---|---|---|
+  | Antigüedad media (meses) | 39,0 | 42,6 | 45,2 | 47,6 | 48,3 | **48,3** | 47,6 |
+  | Cambio en un año | +4,6 | +3,6 | +2,6 | +2,4 | +1,3 | **+0,7** | −0,7 |
+
+  Después sigue moviéndose, pero dentro de una banda (47-63 meses) y por las olas de prepago, no por la entrada de
+  cohortes nuevas. Como `representative_from`, es un corte único: la primera vez que se cumple.
+  - **Cómo se usará:** el satélite se estima con `representative_from` y se vuelve a estimar desde
+    `sensitivity_from`. Si los coeficientes macro cambian mucho, la inmadurez de 2002-2012 pesa en el resultado.
+  - **Cuidado al leerla:** desde 2013-03 queda fuera la crisis de 2008-2009, el único episodio de estrés sin
+    moratorias. La muestra corta solo tiene la COVID, distorsionada por la ayuda (decisión 4). Por eso es una
+    prueba de robustez y no la estimación principal.
 - **Coste:** las filas anteriores siguen en la tabla (SPEC §2.1). Excluirlas del entrenamiento es una decisión de la
   Fase 2.
 

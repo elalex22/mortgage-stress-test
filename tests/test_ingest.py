@@ -23,6 +23,7 @@ snapshots:
   snapshot_frequency: quarterly
   horizon_months: 12
   representative_from: null
+  sensitivity_from: null
 default:
   dpd_threshold: 3
   default_zbc: ["02", "03", "09", "15"]

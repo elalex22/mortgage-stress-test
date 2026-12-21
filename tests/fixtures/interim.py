@@ -15,6 +15,7 @@ TARGET = TargetConfig(
     snapshot_frequency="quarterly",
     horizon_months=12,
     representative_from=None,
+    sensitivity_from=None,
     dpd_threshold=3,
     default_zbc=("02", "03", "09", "15"),
     ambiguous_exit_zbc=("16", "96"),

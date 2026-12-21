@@ -52,6 +52,9 @@ class TargetConfig:
     snapshot_frequency: str
     horizon_months: int
     representative_from: date | None
+    sensitivity_from: (
+        date | None
+    )  # inicio posterior para la sensibilidad de la Fase 3 (decisión 29)
     dpd_threshold: int
     default_zbc: tuple[str, ...]
     ambiguous_exit_zbc: tuple[str, ...]
@@ -147,7 +150,12 @@ def _target(root: dict[str, Any]) -> TargetConfig:
     snapshots = _section(
         root["snapshots"],
         "snapshots",
-        {"snapshot_frequency", "horizon_months", "representative_from"},
+        {
+            "snapshot_frequency",
+            "horizon_months",
+            "representative_from",
+            "sensitivity_from",
+        },
     )
     default = _section(
         root["default"],
@@ -178,6 +186,16 @@ def _target(root: dict[str, Any]) -> TargetConfig:
     representative_from = (
         None if start is None else _first_day(start, "representative_from")
     )
+    later = snapshots["sensitivity_from"]
+    sensitivity_from = None if later is None else _first_day(later, "sensitivity_from")
+    # La sensibilidad prueba un inicio POSTERIOR: uno anterior o igual no comprobaría nada.
+    if sensitivity_from is not None and (
+        representative_from is None or sensitivity_from <= representative_from
+    ):
+        raise ConfigError(
+            "sensitivity_from debe ser posterior a representative_from (y este debe estar fijado): "
+            "la sensibilidad prueba un inicio más tardío"
+        )
 
     policy = _choice(
         default["prior_default_policy"], "prior_default_policy", PRIOR_DEFAULT_POLICIES
@@ -217,6 +235,7 @@ def _target(root: dict[str, Any]) -> TargetConfig:
         snapshot_frequency=frequency,
         horizon_months=horizon,
         representative_from=representative_from,
+        sensitivity_from=sensitivity_from,
         dpd_threshold=dpd,
         default_zbc=default_zbc,
         ambiguous_exit_zbc=ambiguous_zbc,

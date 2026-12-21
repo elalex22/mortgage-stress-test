@@ -53,6 +53,8 @@ para saber si el préstamo hace default.
   más de la cartera viva** (§8.3). El EDA sugiere el valor y se fija en configs/ tras revisar la figura d. Con los
   datos reales es **2002-03**: 4 vintages con peso, 111.180 préstamos vivos y 17 meses de antigüedad media
   (decisión 29). Las filas anteriores se calculan igualmente, pero no se interpretan como tasa de la cartera.
+  **17 meses no es una cartera madura** (48 meses en 2012-2015): la Fase 3 repetirá el satélite desde
+  `sensitivity_from` = **2013-03**, la primera fecha en que la antigüedad media se estabiliza (§8.3).
 
 ### 2.2 Capas
 
@@ -357,8 +359,12 @@ todo o nada: con un error Q9, processed y reports quedan como estaban.
 ### 4.7 Limitaciones conocidas
 
 - **Salida del forbearance.** Puede pasar algún mes entre el fin de la ayuda y la regularización de la deuda.
-  En ese intervalo `main` marca default aunque el préstamo acabe al corriente. El EDA medirá cuántos casos hay,
-  con ayuda de `payment_deferral_flag`.
+  En ese intervalo `main` marca default aunque el préstamo acabe al corriente. El EDA lo mide de forma agregada
+  (decisión 4): de los préstamos que `strict` da por impagados en 2020-2021, un 7-9 % acaba en default en `main`;
+  en 2014-2016, un 55-66 %. Separar los que pasan a un aplazamiento del pago (`payment_deferral_flag`) queda para
+  la Fase 2.
+- **Cartera joven al principio.** En `representative_from` (2002-03) la antigüedad media es de 17 meses; se
+  estabiliza en unos 48 en 2013. La Fase 3 hará una sensibilidad desde `sensitivity_from` (§8.3).
 - **Antes de 2014** no se pueden separar las moras con ayuda pactada. La definición es más estricta en 2008 que en 2020.
 - **Defaults no observables:** los anteriores a la adquisición por Freddie Mac y los ocultos en meses desconocidos.
 - **Ventanas solapadas.** Con frecuencia trimestral, un default aparece en hasta 4 snapshots. La Fase 2 debe
@@ -462,6 +468,7 @@ snapshots:
   snapshot_frequency: quarterly    # quarterly | monthly
   horizon_months: 12
   representative_from: "2002-03"   # sugerido por el EDA (§8.3) y fijado tras revisar la figura d
+  sensitivity_from: "2013-03"      # inicio posterior para la sensibilidad de la Fase 3 (§8.3); null si no hay
 
 default:
   dpd_threshold: 3                 # meses de mora (90+ días)
@@ -740,3 +747,11 @@ revisa con la figura d y se copia a `snapshots.representative_from` en configs/.
 
 **Valor fijado: `2002-03`** (EDA del 2026-12-21, vintages 1999-2025). Desde esa fecha la regla se cumple en todas
 las fechas hasta el fin de datos: el número de vintages con un 5 % o más nunca baja de 4.
+
+**Inicio de la sensibilidad (`sensitivity_from`).** La regla anterior asegura varias cohortes, no su madurez: en
+2002-03 la antigüedad media (`mean_loan_age_months` de `portfolio_composition.csv`) es de 17,1 meses. Se fija
+también la **primera fecha en la que la antigüedad media cambia menos de 1 mes respecto al mismo trimestre del año
+anterior**: **`2013-03`** (48,3 frente a 47,6 meses). La Fase 3 estima el satélite desde `representative_from` y lo
+repite desde `sensitivity_from`. Si se fija, debe ser posterior a `representative_from`, y la configuración lo
+comprueba al cargar. Esa muestra excluye la crisis de 2008-2009, así que sirve como prueba de robustez y no como
+estimación principal (decisión 29).

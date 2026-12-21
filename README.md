@@ -38,6 +38,14 @@ riesgo de crédito y las consultoras que los validan:
 > trimestrales de 1999-03 a 2025-06. Son tasas de la **muestra**, que no pondera por volumen (ver
 > [Datos y licencia](#datos-y-licencia)).
 
+**Tres hallazgos:**
+1. **La definición de default cambia qué crisis fue peor.** El máximo de `strict` (**4,09 % en 2020-03**) supera
+   al de `main` (**3,39 % en 2009-03**). Con la exención de forbearance, la COVID queda muy por debajo de 2008.
+2. **La mora con ayuda por la COVID no era default.** De los préstamos que `strict` da por impagados en 2020-2021,
+   solo un **7-9 %** acaba en default real en `main`, frente al **55-66 %** de las ayudas de 2014-2016.
+3. **Los huracanes se ven en los datos.** En 2017 la diferencia `main − strict` se concentra en **PR, FL y TX**
+   (huracanes María, Irma y Harvey).
+
 **Tasa de default a 12 meses por fecha de snapshot.** La crisis de 2008 domina la serie de `main`: máximo del
 **3,39 % en el snapshot 2009-03** (tasa anual del 3,13 % en 2009, frente al 0,6-0,9 % de 2002-2006). Hasta 2013 las
 dos variantes coinciden, porque la ayuda no se informa. Desde 2014 `main` exime la mora de 90+ días con forbearance o
@@ -50,7 +58,9 @@ pico de 2009, mientras la tasa anual de `main` se queda en el 0,38-0,43 % en 201
 **¿Desde cuándo es representativa la cartera?** En 1999-2001 solo hay 1-3 cohortes muy jóvenes, que casi no impagan.
 `representative_from` es la primera fecha con al menos 4 vintages que pesan un 5 % o más de la cartera viva: **2002-03**
 (111.180 préstamos vivos, 17 meses de antigüedad media). Desde ahí la regla se cumple siempre
-([decisión 29](docs/decisions/0001-definicion-default-y-poblacion.md)).
+([decisión 29](docs/decisions/0001-definicion-default-y-poblacion.md)). Pero 17 meses no es una cartera madura: la
+antigüedad media no se estabiliza hasta **2013-03** (48 meses), y la Fase 3 repetirá el satélite desde esa fecha
+como sensibilidad.
 
 ![Composición de la cartera por vintage](reports/eda/portfolio_composition.png)
 
@@ -62,11 +72,12 @@ entre −2,4 y −2,7 pp.
 ![Diferencia main − strict por estado](reports/eda/main_minus_strict_by_state.png)
 
 **Qué pasa al salir del forbearance.** Las filas que solo están en `main` son préstamos que `strict` ya daba por
-impagados. Su tasa de default mide el riesgo al terminar la ayuda: del 40-66 % en 2014-2017 (pocos cientos de filas)
-al 5-9 % tras la COVID (2021: 38.643 filas y un 9,39 %). De los préstamos en forbearance en un snapshot de 2020, solo
-el 5,88 % impagó en los 12 meses siguientes según `main`: la mayoría de la mora con ayuda por la COVID no acabó en
-default, y por eso las dos variantes leen 2020 de forma tan distinta. La medida es agregada: no distingue si el préstamo se
-regularizó o pasó a un aplazamiento del pago (Fase 2).
+impagados. Su tasa de default mide el riesgo al terminar la ayuda: un **55-66 % en 2014-2016** (forbearance
+individual, menos de 200 filas al año), frente a un **7-9 % en 2020-2021** (27.337 y 38.643 filas). De los préstamos
+en forbearance en un snapshot de 2020, solo el 5,88 % impagó en los 12 meses siguientes según `main`. La exención
+evita un pico de default que no existió, pero el efecto de la ayuda cambia con la época: en la Fase 2,
+`in_forbearance` entrará como variable ([decisión 4](docs/decisions/0001-definicion-default-y-poblacion.md)). La
+medida es agregada: no distingue si el préstamo se regularizó o pasó a un aplazamiento del pago.
 
 Resultado de la carga completa: ingesta sin errores Q1-Q9, **ningún aviso en W2-W10**
 ([informe de calidad](reports/quality/quality_report.md)); embudo de exclusiones por fecha en
@@ -152,6 +163,10 @@ Las reglas están en [docs/SPEC.md](docs/SPEC.md) y su justificación, con las a
 - **Antes de 2014** no se informa la ayuda: la definición es de hecho más estricta en 2008 que en 2020.
 - **Salida del forbearance:** entre el fin de la ayuda y la regularización, `main` puede marcar un default que no lo
   es. El EDA mide su tamaño de forma agregada.
+- **Cartera joven al principio:** en `representative_from` (2002-03) la antigüedad media es de 17 meses, frente a
+  unos 48 en una cartera madura. Las tasas de 2002-2005 salen de préstamos que aún no han llegado a su edad de más
+  riesgo. La Fase 3 hará una sensibilidad desde 2013-03 (`sensitivity_from`), que a cambio deja fuera la crisis de
+  2008.
 - **Defaults no observables:** los anteriores a la adquisición por Freddie Mac y los ocultos en meses sin dato.
 - **Ventanas solapadas:** con snapshots trimestrales, un default aparece hasta en 4 filas. La Fase 2 agrupará por
   préstamo y dejará 12 meses entre entrenamiento y validación.
@@ -163,7 +178,8 @@ Las reglas están en [docs/SPEC.md](docs/SPEC.md) y su justificación, con las a
 - **Fase 2, PD:** LTV actualizado con el índice de precios FHFA por `zip3` o estado; tratamiento explícito del DTI
   estructural; modelo interpretable (scorecard logístico con WoE) frente a gradient boosting; validación cruzada
   temporal de ventana expansiva por `snapshot_date`; discriminación (AUC, Gini) y calibración.
-- **Fase 3, satélite macro:** tasa de default trimestral por estado frente a paro, tipos y precios de la vivienda.
+- **Fase 3, satélite macro:** tasa de default trimestral por estado frente a paro, tipos y precios de la vivienda;
+  sensibilidad con inicio en `sensitivity_from` (2013-03) para medir el peso de la cartera joven de 2002-2012.
 - **Fase 4, pérdidas:** LGD y EAD desde los campos de pérdidas, correlación implícita frente al 15 % de Basilea y
   Monte Carlo con Vasicek en los escenarios de la Fed.
 - **Fase 5:** informe de stress test.
