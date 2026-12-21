@@ -14,6 +14,17 @@ import yaml
 
 VINTAGE_SETS = ("dev", "full")
 
+# Umbrales de los avisos W (SPEC §5.2), todos en porcentaje. Cada uno es también un campo de `Config`.
+THRESHOLDS = (
+    "max_null_pct_key_fields",
+    "max_orig_without_perf_pct",
+    "max_loans_with_gaps_pct",
+    "max_unknown_status_pct",
+    "max_disappeared_pct",
+    "max_wrong_loss_sign_pct",
+    "max_loan_id_mismatch_pct",
+)
+
 
 class ConfigError(ValueError):
     """La configuración no es válida."""
@@ -26,6 +37,12 @@ class Config:
     vintages_dev: tuple[int, ...]
     vintages_full: tuple[int, ...]
     max_null_pct_key_fields: float
+    max_orig_without_perf_pct: float
+    max_loans_with_gaps_pct: float
+    max_unknown_status_pct: float
+    max_disappeared_pct: float
+    max_wrong_loss_sign_pct: float
+    max_loan_id_mismatch_pct: float
 
     def vintages(self, vintage_set: str | None = None) -> tuple[int, ...]:
         """Devuelve la lista pedida o, si no se indica, la que elige la configuración."""
@@ -53,7 +70,7 @@ def load_config(path: Path) -> Config:
         {"performance_cutoff", "vintage_set", "vintages_dev", "vintages_full"},
     )
     thresholds = _section(
-        root["quality_thresholds"], "quality_thresholds", {"max_null_pct_key_fields"}
+        root["quality_thresholds"], "quality_thresholds", set(THRESHOLDS)
     )
 
     limits = _section(data["vintages_full"], "vintages_full", {"from", "to"})
@@ -68,20 +85,12 @@ def load_config(path: Path) -> Config:
     if outside := [year for year in dev if not first <= year <= last]:
         raise ConfigError(f"vintages_dev tiene años fuera de vintages_full: {outside}")
 
-    max_null = thresholds["max_null_pct_key_fields"]
-    if (
-        isinstance(max_null, bool)
-        or not isinstance(max_null, int | float)
-        or not 0 <= max_null <= 100
-    ):
-        raise ConfigError("max_null_pct_key_fields debe ser un número entre 0 y 100")
-
     config = Config(
         performance_cutoff=_first_day(data["performance_cutoff"]),
         vintage_set=data["vintage_set"],
         vintages_dev=dev,
         vintages_full=tuple(range(first, last + 1)),
-        max_null_pct_key_fields=float(max_null),
+        **{name: _percentage(thresholds[name], name) for name in THRESHOLDS},
     )
     config.vintages()  # comprueba vintage_set
     return config
@@ -101,6 +110,16 @@ def _year(value: Any, name: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         raise ConfigError(f"{name}: {value!r} no es un año")
     return value
+
+
+def _percentage(value: Any, name: str) -> float:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int | float)
+        or not 0 <= value <= 100
+    ):
+        raise ConfigError(f"{name} debe ser un número entre 0 y 100")
+    return float(value)
 
 
 def _first_day(value: Any) -> date:

@@ -31,6 +31,12 @@ original**; conviene hacerlo antes de citarlas en el informe de la Fase 5.
 | 14 | Guardado de variantes | Una tabla por variante |
 | 15 | Filas excluidas | Se eliminan y se cuentan por motivo |
 | 16 | DTI nulo en el control W1 | Se excluyen todas las Relief Refinance, no solo las HARP |
+| 17 | `XX` antes del primer pago | Nulo estructural: no cuenta en la cobertura real ni en W5 |
+| 18 | Umbral de W9 | Relativo: más del 0,05 % del vintage |
+| 19 | W10 en indicadores de evento | Basta con que no aparezcan antes de la fecha esperada |
+| 20 | `vantage_score` | Nulo estructural en todos los vintages; fuera de la Fase 2 |
+| 21 | Cruce con el índice de precios | Por `zip3` o estado, no por `msa` |
+| 22 | Ventana de la LGD | Solo años de baja con pérdidas bien informadas |
 
 ## Qué cuenta como default
 
@@ -148,6 +154,64 @@ original**; conviene hacerlo antes de citarlas en el informe de la Fase 5.
 - **Consecuencia para la Fase 2:** es un nulo estructural y necesita un tratamiento explícito. Imputar la mediana
   inventaría un dato, y eliminar las filas quitaría el grupo entero. Opciones por evaluar: categoría "sin DTI" en un
   scorecard con WoE, indicador `is_relief_refinance` junto al valor imputado, o un modelo que admita nulos.
+
+## Revisión tras la primera carga real (2026-12-21)
+
+Decisiones tomadas al leer el informe de calidad (`reports/quality/`) con los vintages 1999-2025. Toda la evidencia es
+agregada.
+
+### 17. XX antes del primer pago: nulo estructural
+**Descartado:** contarlo como estado desconocido.
+- **Evidencia:** consulta agregada sobre interim, vintages 2024 y 2025. Los 13.530 meses `XX` caen todos antes del
+  primer pago, uno por préstamo.
+- Es el mes previo al primer pago. Hasta 09/2025 se informaba como `00`; tras el cambio de ciclo de 10/2025 llega como
+  `XX`. El préstamo todavía no debía nada: no falta ningún dato.
+- Contarlo inflaba W5 en 2025 y 2026, que avisaba por un cambio de formato y no por calidad.
+- **Regla:** `XX` con `period < first_payment_date` es estructural, en cualquier fecha. W5 y las tablas de meses
+  desconocidos cuentan solo los posteriores al primer pago.
+- **Sin efecto en el target:** P2 ya excluye los snapshots anteriores al primer pago, y la ventana empieza en `t+1`.
+
+### 18. W9: umbral relativo
+**Descartado:** mantener "> 0".
+- **Anomalía observada:** en el vintage 2008 hay menos de 10 préstamos cuyo año de `loan_id` no coincide con el del
+  fichero. No se ha investigado más: son menos del 0,02 % del vintage y no afectan a ningún cálculo.
+- Con "> 0", ese aviso aparecería en cada ejecución. Un aviso permanente enseña a ignorar los avisos (fatiga de
+  alarmas). Con un umbral de 0,05 % (25 préstamos de 50.000) se sigue detectando un fallo sistemático, como
+  un fichero cambiado de nombre.
+
+### 19. W10: los indicadores de evento no tienen que empezar en la fecha esperada
+**Descartado:** exigir el mes exacto también al forbearance y al desastre.
+- El primer `disaster_flag = 'Y'` es de 2014-06 porque no hubo antes un desastre con préstamos de la muestra, no
+  porque falte cobertura. Un indicador de evento solo aparece cuando ocurre el evento.
+- Lo que sí sería un fallo es verlo **antes** de 01/2014, cuando el campo no existía. Esa es la regla.
+- El forbearance sigue la misma regla por coherencia, aunque su primer caso coincida con la fecha esperada.
+- El ELTV se calcula para todos los préstamos, así que debe empezar justo en 04/2017.
+
+### 20. vantage_score: nulo estructural en todos los vintages
+- **Evidencia:** el informe muestra un 0 % informado en cada vintage de 1999 a 2025. La hipótesis inicial, que solo se
+  informara en los vintages recientes, no se cumple.
+- Se declara estructural hasta el vintage 2025 (`VANTAGE_LAST_EMPTY_VINTAGE` en `quality_report.py`). Si una release
+  futura lo informa en vintages nuevos, su cobertura se medirá con normalidad.
+- **Pendiente:** el informe no distingue un campo vacío de un `9999`, porque ambos son nulos en interim. Conviene
+  confirmarlo una vez con un recuento sobre raw.
+- **Consecuencia para la Fase 2:** no es un predictor disponible. La puntuación de crédito es `classic_fico`.
+
+### 21. Cruce con el índice de precios de la vivienda: zip3 o estado
+**Descartado:** cruzar por `msa`.
+- **Evidencia:** la cobertura de `msa` va del 44 % (vintage 2003) al 92 % según el vintage. Un nulo puede ser un
+  préstamo fuera de un área metropolitana o un dato no disponible, y no se pueden separar.
+- Cruzar por `msa` dejaría sin LTV actualizado a más de la mitad de algunos vintages, y no al azar: sobre todo a los
+  préstamos rurales.
+- **Consecuencia para la Fase 2:** el LTV actualizado usará el índice por `zip3` y, si falta, por `property_state`.
+
+### 22. LGD de la Fase 4: ventana con pérdidas bien informadas
+- **Evidencia:** la proporción de bajas con pérdidas (ZBC 02, 03, 09 o 15) que tienen `actual_loss` nulo, por año de
+  baja: del 20 % al 30 % entre 2001 y 2004; del 5 % al 14 % entre 2008 y 2014; menos del 2 % desde 2015. En
+  2026 son el 62 %, porque las bajas recientes aún no se han liquidado.
+- Estimar la LGD con todas las bajas mezclaría pérdidas informadas con huecos que no son aleatorios: dependen del
+  año y de si la liquidación ha terminado.
+- **Consecuencia para la Fase 4:** fijar una ventana de años de baja con pérdidas bien informadas y excluir las
+  bajas recientes que aún no se han liquidado. El corte exacto se decide con estos datos al empezar la fase.
 
 ## Detalles fijados al redactar
 

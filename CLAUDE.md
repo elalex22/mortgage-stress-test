@@ -11,6 +11,9 @@ Estamos en la Fase 1. Proyecto de portfolio orientado a consultoras de riesgos.
 # Comandos
 - Instalar: uv sync
 - Tests: uv run pytest -q   | un fichero: uv run pytest tests/test_target.py -q
+- Tests rápidos: uv run pytest -q -m "not slow" (los ejecuta el hook Stop al terminar cada turno).
+- Suite completa: uv run pytest -q, OBLIGATORIA antes de cada commit; el hook no ejecuta los tests marcados con @pytest.mark.slow.
+- Marcar con @pytest.mark.slow los tests que tarden más de ~1 s, para que el hook siga por debajo de ~40 s.
 - Lint/format: uv run ruff check --fix . && uv run ruff format .
 
 # Datos (crítico)

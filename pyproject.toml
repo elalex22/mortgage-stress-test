@@ -27,3 +27,8 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.8",
 ]
+
+[tool.pytest.ini_options]
+# Los tests marcados como slow se saltan en el hook Stop (-m "not slow"). La suite completa se ejecuta antes de cada
+# commit: uv run pytest -q
+markers = ["slow: test lento (más de ~1 s); se omite en el hook Stop, no antes de un commit"]

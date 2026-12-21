@@ -33,6 +33,8 @@ def test_repository_config():
         ("data", "vintage_sett", "dev"),
         ("quality_thresholds", "max_null_pct_key_fields", 101),
         ("quality_thresholds", "max_null_pct_key_fields", "10"),
+        ("quality_thresholds", "max_disappeared_pct", -1),
+        ("quality_thresholds", "max_loans_with_gaps_pct", True),
     ],
 )
 def test_invalid_values_fail(tmp_path, section, key, value):

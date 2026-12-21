@@ -1,0 +1,305 @@
+control,scope,measure,affected,base,pct,threshold,status
+W2,1999,classic_fico,0,50000,0.0,> 0,OK
+W2,1999,orig_dti,0,50000,0.0,> 0,OK
+W2,1999,orig_ltv,0,50000,0.0,> 0,OK
+W2,1999,orig_cltv,0,50000,0.0,> 0,OK
+W2,1999,orig_interest_rate,0,50000,0.0,> 0,OK
+W2,2000,classic_fico,0,50000,0.0,> 0,OK
+W2,2000,orig_dti,0,50000,0.0,> 0,OK
+W2,2000,orig_ltv,0,50000,0.0,> 0,OK
+W2,2000,orig_cltv,0,50000,0.0,> 0,OK
+W2,2000,orig_interest_rate,0,50000,0.0,> 0,OK
+W2,2001,classic_fico,0,50000,0.0,> 0,OK
+W2,2001,orig_dti,0,50000,0.0,> 0,OK
+W2,2001,orig_ltv,0,50000,0.0,> 0,OK
+W2,2001,orig_cltv,0,50000,0.0,> 0,OK
+W2,2001,orig_interest_rate,0,50000,0.0,> 0,OK
+W2,2002,classic_fico,0,50000,0.0,> 0,OK
+W2,2002,orig_dti,0,50000,0.0,> 0,OK
+W2,2002,orig_ltv,0,50000,0.0,> 0,OK
+W2,2002,orig_cltv,0,50000,0.0,> 0,OK
+W2,2002,orig_interest_rate,0,50000,0.0,> 0,OK
+W2,2003,classic_fico,0,50000,0.0,> 0,OK
+W2,2003,orig_dti,0,50000,0.0,> 0,OK
+W2,2003,orig_ltv,0,50000,0.0,> 0,OK
+W2,2003,orig_cltv,0,50000,0.0,> 0,OK
+W2,2003,orig_interest_rate,0,50000,0.0,> 0,OK
+W2,2004,classic_fico,0,50000,0.0,> 0,OK
+W2,2004,orig_dti,0,50000,0.0,> 0,OK
+W2,2004,orig_ltv,0,50000,0.0,> 0,OK
+W2,2004,orig_cltv,0,50000,0.0,> 0,OK
+W2,2004,orig_interest_rate,0,50000,0.0,> 0,OK
+W2,2005,classic_fico,0,50000,0.0,> 0,OK
+W2,2005,orig_dti,0,50000,0.0,> 0,OK
+W2,2005,orig_ltv,0,50000,0.0,> 0,OK
+W2,2005,orig_cltv,0,50000,0.0,> 0,OK
+W2,2005,orig_interest_rate,0,50000,0.0,> 0,OK
+W2,2006,classic_fico,0,50000,0.0,> 0,OK
+W2,2006,orig_dti,0,50000,0.0,> 0,OK
+W2,2006,orig_ltv,0,50000,0.0,> 0,OK
+W2,2006,orig_cltv,0,50000,0.0,> 0,OK
+W2,2006,orig_interest_rate,0,50000,0.0,> 0,OK
+W2,2007,classic_fico,0,50000,0.0,> 0,OK
+W2,2007,orig_dti,0,50000,0.0,> 0,OK
+W2,2007,orig_ltv,0,50000,0.0,> 0,OK
+W2,2007,orig_cltv,0,50000,0.0,> 0,OK
+W2,2007,orig_interest_rate,0,50000,0.0,> 0,OK
+W2,2008,classic_fico,0,50000,0.0,> 0,OK
+W2,2008,orig_dti,0,50000,0.0,> 0,OK
+W2,2008,orig_ltv,0,50000,0.0,> 0,OK
+W2,2008,orig_cltv,0,50000,0.0,> 0,OK
+W2,2008,orig_interest_rate,0,50000,0.0,> 0,OK
+W2,2009,classic_fico,0,50000,0.0,> 0,OK
+W2,2009,orig_dti,0,50000,0.0,> 0,OK
+W2,2009,orig_ltv,0,50000,0.0,> 0,OK
+W2,2009,orig_cltv,0,50000,0.0,> 0,OK
+W2,2009,orig_interest_rate,0,50000,0.0,> 0,OK
+W2,2010,classic_fico,0,50000,0.0,> 0,OK
+W2,2010,orig_dti,0,50000,0.0,> 0,OK
+W2,2010,orig_ltv,0,50000,0.0,> 0,OK
+W2,2010,orig_cltv,0,50000,0.0,> 0,OK
+W2,2010,orig_interest_rate,0,50000,0.0,> 0,OK
+W2,2011,classic_fico,0,50000,0.0,> 0,OK
+W2,2011,orig_dti,0,50000,0.0,> 0,OK
+W2,2011,orig_ltv,0,50000,0.0,> 0,OK
+W2,2011,orig_cltv,0,50000,0.0,> 0,OK
+W2,2011,orig_interest_rate,0,50000,0.0,> 0,OK
+W2,2012,classic_fico,0,50000,0.0,> 0,OK
+W2,2012,orig_dti,0,50000,0.0,> 0,OK
+W2,2012,orig_ltv,0,50000,0.0,> 0,OK
+W2,2012,orig_cltv,0,50000,0.0,> 0,OK
+W2,2012,orig_interest_rate,0,50000,0.0,> 0,OK
+W2,2013,classic_fico,0,50000,0.0,> 0,OK
+W2,2013,orig_dti,0,50000,0.0,> 0,OK
+W2,2013,orig_ltv,0,50000,0.0,> 0,OK
+W2,2013,orig_cltv,0,50000,0.0,> 0,OK
+W2,2013,orig_interest_rate,0,50000,0.0,> 0,OK
+W2,2014,classic_fico,0,50000,0.0,> 0,OK
+W2,2014,orig_dti,0,50000,0.0,> 0,OK
+W2,2014,orig_ltv,0,50000,0.0,> 0,OK
+W2,2014,orig_cltv,0,50000,0.0,> 0,OK
+W2,2014,orig_interest_rate,0,50000,0.0,> 0,OK
+W2,2015,classic_fico,0,50000,0.0,> 0,OK
+W2,2015,orig_dti,0,50000,0.0,> 0,OK
+W2,2015,orig_ltv,0,50000,0.0,> 0,OK
+W2,2015,orig_cltv,0,50000,0.0,> 0,OK
+W2,2015,orig_interest_rate,0,50000,0.0,> 0,OK
+W2,2016,classic_fico,0,50000,0.0,> 0,OK
+W2,2016,orig_dti,0,50000,0.0,> 0,OK
+W2,2016,orig_ltv,0,50000,0.0,> 0,OK
+W2,2016,orig_cltv,0,50000,0.0,> 0,OK
+W2,2016,orig_interest_rate,0,50000,0.0,> 0,OK
+W2,2017,classic_fico,0,50000,0.0,> 0,OK
+W2,2017,orig_dti,0,50000,0.0,> 0,OK
+W2,2017,orig_ltv,0,50000,0.0,> 0,OK
+W2,2017,orig_cltv,0,50000,0.0,> 0,OK
+W2,2017,orig_interest_rate,0,50000,0.0,> 0,OK
+W2,2018,classic_fico,0,50000,0.0,> 0,OK
+W2,2018,orig_dti,0,50000,0.0,> 0,OK
+W2,2018,orig_ltv,0,50000,0.0,> 0,OK
+W2,2018,orig_cltv,0,50000,0.0,> 0,OK
+W2,2018,orig_interest_rate,0,50000,0.0,> 0,OK
+W2,2019,classic_fico,0,50000,0.0,> 0,OK
+W2,2019,orig_dti,0,50000,0.0,> 0,OK
+W2,2019,orig_ltv,0,50000,0.0,> 0,OK
+W2,2019,orig_cltv,0,50000,0.0,> 0,OK
+W2,2019,orig_interest_rate,0,50000,0.0,> 0,OK
+W2,2020,classic_fico,0,50000,0.0,> 0,OK
+W2,2020,orig_dti,0,50000,0.0,> 0,OK
+W2,2020,orig_ltv,0,50000,0.0,> 0,OK
+W2,2020,orig_cltv,0,50000,0.0,> 0,OK
+W2,2020,orig_interest_rate,0,50000,0.0,> 0,OK
+W2,2021,classic_fico,0,50000,0.0,> 0,OK
+W2,2021,orig_dti,0,50000,0.0,> 0,OK
+W2,2021,orig_ltv,0,50000,0.0,> 0,OK
+W2,2021,orig_cltv,0,50000,0.0,> 0,OK
+W2,2021,orig_interest_rate,0,50000,0.0,> 0,OK
+W2,2022,classic_fico,0,50000,0.0,> 0,OK
+W2,2022,orig_dti,0,50000,0.0,> 0,OK
+W2,2022,orig_ltv,0,50000,0.0,> 0,OK
+W2,2022,orig_cltv,0,50000,0.0,> 0,OK
+W2,2022,orig_interest_rate,0,50000,0.0,> 0,OK
+W2,2023,classic_fico,0,50000,0.0,> 0,OK
+W2,2023,orig_dti,0,50000,0.0,> 0,OK
+W2,2023,orig_ltv,0,50000,0.0,> 0,OK
+W2,2023,orig_cltv,0,50000,0.0,> 0,OK
+W2,2023,orig_interest_rate,0,50000,0.0,> 0,OK
+W2,2024,classic_fico,0,50000,0.0,> 0,OK
+W2,2024,orig_dti,0,50000,0.0,> 0,OK
+W2,2024,orig_ltv,0,50000,0.0,> 0,OK
+W2,2024,orig_cltv,0,50000,0.0,> 0,OK
+W2,2024,orig_interest_rate,0,50000,0.0,> 0,OK
+W2,2025,classic_fico,0,50000,0.0,> 0,OK
+W2,2025,orig_dti,0,50000,0.0,> 0,OK
+W2,2025,orig_ltv,0,50000,0.0,> 0,OK
+W2,2025,orig_cltv,0,50000,0.0,> 0,OK
+W2,2025,orig_interest_rate,0,50000,0.0,> 0,OK
+W3,1999,préstamos sin rendimiento,0,50000,0.0,> 0.5 %,OK
+W3,2000,préstamos sin rendimiento,0,50000,0.0,> 0.5 %,OK
+W3,2001,préstamos sin rendimiento,0,50000,0.0,> 0.5 %,OK
+W3,2002,préstamos sin rendimiento,0,50000,0.0,> 0.5 %,OK
+W3,2003,préstamos sin rendimiento,0,50000,0.0,> 0.5 %,OK
+W3,2004,préstamos sin rendimiento,0,50000,0.0,> 0.5 %,OK
+W3,2005,préstamos sin rendimiento,0,50000,0.0,> 0.5 %,OK
+W3,2006,préstamos sin rendimiento,0,50000,0.0,> 0.5 %,OK
+W3,2007,préstamos sin rendimiento,0,50000,0.0,> 0.5 %,OK
+W3,2008,préstamos sin rendimiento,0,50000,0.0,> 0.5 %,OK
+W3,2009,préstamos sin rendimiento,0,50000,0.0,> 0.5 %,OK
+W3,2010,préstamos sin rendimiento,0,50000,0.0,> 0.5 %,OK
+W3,2011,préstamos sin rendimiento,0,50000,0.0,> 0.5 %,OK
+W3,2012,préstamos sin rendimiento,0,50000,0.0,> 0.5 %,OK
+W3,2013,préstamos sin rendimiento,0,50000,0.0,> 0.5 %,OK
+W3,2014,préstamos sin rendimiento,0,50000,0.0,> 0.5 %,OK
+W3,2015,préstamos sin rendimiento,0,50000,0.0,> 0.5 %,OK
+W3,2016,préstamos sin rendimiento,0,50000,0.0,> 0.5 %,OK
+W3,2017,préstamos sin rendimiento,0,50000,0.0,> 0.5 %,OK
+W3,2018,préstamos sin rendimiento,0,50000,0.0,> 0.5 %,OK
+W3,2019,préstamos sin rendimiento,0,50000,0.0,> 0.5 %,OK
+W3,2020,préstamos sin rendimiento,0,50000,0.0,> 0.5 %,OK
+W3,2021,préstamos sin rendimiento,0,50000,0.0,> 0.5 %,OK
+W3,2022,préstamos sin rendimiento,0,50000,0.0,> 0.5 %,OK
+W3,2023,préstamos sin rendimiento,0,50000,0.0,> 0.5 %,OK
+W3,2024,préstamos sin rendimiento,0,50000,0.0,> 0.5 %,OK
+W3,2025,préstamos sin rendimiento,<10,50000,<10,> 0.5 %,OK
+W4,1999,préstamos con huecos,<10,50000,<10,> 1 %,OK
+W4,2000,préstamos con huecos,37,50000,0.07,> 1 %,OK
+W4,2001,préstamos con huecos,10,50000,0.02,> 1 %,OK
+W4,2002,préstamos con huecos,<10,50000,<10,> 1 %,OK
+W4,2003,préstamos con huecos,<10,50000,<10,> 1 %,OK
+W4,2004,préstamos con huecos,20,50000,0.04,> 1 %,OK
+W4,2005,préstamos con huecos,29,50000,0.06,> 1 %,OK
+W4,2006,préstamos con huecos,32,50000,0.06,> 1 %,OK
+W4,2007,préstamos con huecos,30,50000,0.06,> 1 %,OK
+W4,2008,préstamos con huecos,14,50000,0.03,> 1 %,OK
+W4,2009,préstamos con huecos,<10,50000,<10,> 1 %,OK
+W4,2010,préstamos con huecos,<10,50000,<10,> 1 %,OK
+W4,2011,préstamos con huecos,<10,50000,<10,> 1 %,OK
+W4,2012,préstamos con huecos,0,50000,0.0,> 1 %,OK
+W4,2013,préstamos con huecos,0,50000,0.0,> 1 %,OK
+W4,2014,préstamos con huecos,0,50000,0.0,> 1 %,OK
+W4,2015,préstamos con huecos,<10,50000,<10,> 1 %,OK
+W4,2016,préstamos con huecos,0,50000,0.0,> 1 %,OK
+W4,2017,préstamos con huecos,<10,50000,<10,> 1 %,OK
+W4,2018,préstamos con huecos,0,50000,0.0,> 1 %,OK
+W4,2019,préstamos con huecos,0,50000,0.0,> 1 %,OK
+W4,2020,préstamos con huecos,0,50000,0.0,> 1 %,OK
+W4,2021,préstamos con huecos,0,50000,0.0,> 1 %,OK
+W4,2022,préstamos con huecos,0,50000,0.0,> 1 %,OK
+W4,2023,préstamos con huecos,0,50000,0.0,> 1 %,OK
+W4,2024,préstamos con huecos,0,50000,0.0,> 1 %,OK
+W4,2025,préstamos con huecos,0,50000,0.0,> 1 %,OK
+W5,1999,meses XX o vacíos,0,233486,0.0,> 1 %,OK
+W5,2000,meses XX o vacíos,0,780781,0.0,> 1 %,OK
+W5,2001,meses XX o vacíos,0,1228105,0.0,> 1 %,OK
+W5,2002,meses XX o vacíos,0,1424643,0.0,> 1 %,OK
+W5,2003,meses XX o vacíos,0,1350409,0.0,> 1 %,OK
+W5,2004,meses XX o vacíos,0,1459122,0.0,> 1 %,OK
+W5,2005,meses XX o vacíos,0,1782314,0.0,> 1 %,OK
+W5,2006,meses XX o vacíos,0,2129557,0.0,> 1 %,OK
+W5,2007,meses XX o vacíos,0,2505082,0.0,> 1 %,OK
+W5,2008,meses XX o vacíos,0,2871877,0.0,> 1 %,OK
+W5,2009,meses XX o vacíos,0,3050460,0.0,> 1 %,OK
+W5,2010,meses XX o vacíos,0,3122638,0.0,> 1 %,OK
+W5,2011,meses XX o vacíos,0,3131426,0.0,> 1 %,OK
+W5,2012,meses XX o vacíos,0,3089165,0.0,> 1 %,OK
+W5,2013,meses XX o vacíos,0,2928971,0.0,> 1 %,OK
+W5,2014,meses XX o vacíos,0,3087144,0.0,> 1 %,OK
+W5,2015,meses XX o vacíos,0,3294688,0.0,> 1 %,OK
+W5,2016,meses XX o vacíos,0,3447383,0.0,> 1 %,OK
+W5,2017,meses XX o vacíos,0,3566863,0.0,> 1 %,OK
+W5,2018,meses XX o vacíos,0,3750891,0.0,> 1 %,OK
+W5,2019,meses XX o vacíos,0,3959334,0.0,> 1 %,OK
+W5,2020,meses XX o vacíos,0,3787530,0.0,> 1 %,OK
+W5,2021,meses XX o vacíos,0,3239819,0.0,> 1 %,OK
+W5,2022,meses XX o vacíos,0,3169965,0.0,> 1 %,OK
+W5,2023,meses XX o vacíos,0,3499356,0.0,> 1 %,OK
+W5,2024,meses XX o vacíos,0,3854996,0.0,> 1 %,OK
+W5,2025,meses XX o vacíos,10290,4127543,0.25,> 1 %,OK
+W5,2026,meses XX o vacíos,3240,2065602,0.16,> 1 %,OK
+W6,1999,préstamos sin código de baja,0,50000,0.0,> 0.5 %,OK
+W6,2000,préstamos sin código de baja,0,50000,0.0,> 0.5 %,OK
+W6,2001,préstamos sin código de baja,0,50000,0.0,> 0.5 %,OK
+W6,2002,préstamos sin código de baja,0,50000,0.0,> 0.5 %,OK
+W6,2003,préstamos sin código de baja,0,50000,0.0,> 0.5 %,OK
+W6,2004,préstamos sin código de baja,0,50000,0.0,> 0.5 %,OK
+W6,2005,préstamos sin código de baja,0,50000,0.0,> 0.5 %,OK
+W6,2006,préstamos sin código de baja,0,50000,0.0,> 0.5 %,OK
+W6,2007,préstamos sin código de baja,0,50000,0.0,> 0.5 %,OK
+W6,2008,préstamos sin código de baja,0,50000,0.0,> 0.5 %,OK
+W6,2009,préstamos sin código de baja,0,50000,0.0,> 0.5 %,OK
+W6,2010,préstamos sin código de baja,0,50000,0.0,> 0.5 %,OK
+W6,2011,préstamos sin código de baja,0,50000,0.0,> 0.5 %,OK
+W6,2012,préstamos sin código de baja,0,50000,0.0,> 0.5 %,OK
+W6,2013,préstamos sin código de baja,0,50000,0.0,> 0.5 %,OK
+W6,2014,préstamos sin código de baja,0,50000,0.0,> 0.5 %,OK
+W6,2015,préstamos sin código de baja,0,50000,0.0,> 0.5 %,OK
+W6,2016,préstamos sin código de baja,0,50000,0.0,> 0.5 %,OK
+W6,2017,préstamos sin código de baja,0,50000,0.0,> 0.5 %,OK
+W6,2018,préstamos sin código de baja,0,50000,0.0,> 0.5 %,OK
+W6,2019,préstamos sin código de baja,0,50000,0.0,> 0.5 %,OK
+W6,2020,préstamos sin código de baja,0,50000,0.0,> 0.5 %,OK
+W6,2021,préstamos sin código de baja,0,50000,0.0,> 0.5 %,OK
+W6,2022,préstamos sin código de baja,0,50000,0.0,> 0.5 %,OK
+W6,2023,préstamos sin código de baja,0,50000,0.0,> 0.5 %,OK
+W6,2024,préstamos sin código de baja,0,50000,0.0,> 0.5 %,OK
+W6,2025,préstamos sin código de baja,0,50000,0.0,> 0.5 %,OK
+W7,1999,registros tras la baja,0,2503826,0.0,> 0,OK
+W7,2000,registros tras la baja,0,1443310,0.0,> 0,OK
+W7,2001,registros tras la baja,0,1977801,0.0,> 0,OK
+W7,2002,registros tras la baja,0,2497266,0.0,> 0,OK
+W7,2003,registros tras la baja,0,4080343,0.0,> 0,OK
+W7,2004,registros tras la baja,0,3988198,0.0,> 0,OK
+W7,2005,registros tras la baja,0,3880689,0.0,> 0,OK
+W7,2006,registros tras la baja,0,3206738,0.0,> 0,OK
+W7,2007,registros tras la baja,0,3015985,0.0,> 0,OK
+W7,2008,registros tras la baja,0,2459814,0.0,> 0,OK
+W7,2009,registros tras la baja,0,3166993,0.0,> 0,OK
+W7,2010,registros tras la baja,0,3455416,0.0,> 0,OK
+W7,2011,registros tras la baja,0,3645574,0.0,> 0,OK
+W7,2012,registros tras la baja,0,4538907,0.0,> 0,OK
+W7,2013,registros tras la baja,0,4228916,0.0,> 0,OK
+W7,2014,registros tras la baja,0,3420282,0.0,> 0,OK
+W7,2015,registros tras la baja,0,3501425,0.0,> 0,OK
+W7,2016,registros tras la baja,0,3421458,0.0,> 0,OK
+W7,2017,registros tras la baja,0,2837053,0.0,> 0,OK
+W7,2018,registros tras la baja,0,2089132,0.0,> 0,OK
+W7,2019,registros tras la baja,0,1977122,0.0,> 0,OK
+W7,2020,registros tras la baja,0,2611030,0.0,> 0,OK
+W7,2021,registros tras la baja,0,2657066,0.0,> 0,OK
+W7,2022,registros tras la baja,0,2151863,0.0,> 0,OK
+W7,2023,registros tras la baja,0,1567055,0.0,> 0,OK
+W7,2024,registros tras la baja,0,1074005,0.0,> 0,OK
+W7,2025,registros tras la baja,0,541883,0.0,> 0,OK
+W8,conjunto,net_sales_proceeds,72,19681,0.37,> 5 %,OK
+W8,conjunto,mi_recoveries,0,19681,0.0,> 5 %,OK
+W8,conjunto,total_expenses,87,19681,0.44,> 5 %,OK
+W9,1999,año de loan_id distinto,0,50000,0.0,> 0,OK
+W9,2000,año de loan_id distinto,0,50000,0.0,> 0,OK
+W9,2001,año de loan_id distinto,0,50000,0.0,> 0,OK
+W9,2002,año de loan_id distinto,0,50000,0.0,> 0,OK
+W9,2003,año de loan_id distinto,0,50000,0.0,> 0,OK
+W9,2004,año de loan_id distinto,0,50000,0.0,> 0,OK
+W9,2005,año de loan_id distinto,0,50000,0.0,> 0,OK
+W9,2006,año de loan_id distinto,0,50000,0.0,> 0,OK
+W9,2007,año de loan_id distinto,0,50000,0.0,> 0,OK
+W9,2008,año de loan_id distinto,<10,50000,<10,> 0,AVISO
+W9,2009,año de loan_id distinto,0,50000,0.0,> 0,OK
+W9,2010,año de loan_id distinto,0,50000,0.0,> 0,OK
+W9,2011,año de loan_id distinto,0,50000,0.0,> 0,OK
+W9,2012,año de loan_id distinto,0,50000,0.0,> 0,OK
+W9,2013,año de loan_id distinto,0,50000,0.0,> 0,OK
+W9,2014,año de loan_id distinto,0,50000,0.0,> 0,OK
+W9,2015,año de loan_id distinto,0,50000,0.0,> 0,OK
+W9,2016,año de loan_id distinto,0,50000,0.0,> 0,OK
+W9,2017,año de loan_id distinto,0,50000,0.0,> 0,OK
+W9,2018,año de loan_id distinto,0,50000,0.0,> 0,OK
+W9,2019,año de loan_id distinto,0,50000,0.0,> 0,OK
+W9,2020,año de loan_id distinto,0,50000,0.0,> 0,OK
+W9,2021,año de loan_id distinto,0,50000,0.0,> 0,OK
+W9,2022,año de loan_id distinto,0,50000,0.0,> 0,OK
+W9,2023,año de loan_id distinto,0,50000,0.0,> 0,OK
+W9,2024,año de loan_id distinto,0,50000,0.0,> 0,OK
+W9,2025,año de loan_id distinto,0,50000,0.0,> 0,OK
+W10,conjunto,forbearance (primer mes: 2014-01; primero con 10 préstamos: 2014-01),,,,distinto de 2014-01,OK
+W10,conjunto,disaster_flag (primer mes: <10; primero con 10 préstamos: 2014-06),,,,distinto de 2014-01,AVISO
+W10,conjunto,eltv (primer mes: 2017-04; primero con 10 préstamos: 2017-04),,,,distinto de 2017-04,OK

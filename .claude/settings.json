@@ -21,7 +21,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run pytest -q 1>&2; rc=$?; if [ $rc -eq 0 ] || [ $rc -eq 5 ]; then exit 0; fi; exit 2"
+            "command": "uv run pytest -q -m 'not slow' 1>&2; rc=$?; if [ $rc -eq 0 ] || [ $rc -eq 5 ]; then exit 0; fi; exit 2"
           }
         ]
       }

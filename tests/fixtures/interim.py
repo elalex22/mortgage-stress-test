@@ -15,6 +15,12 @@ CONFIG = Config(
     vintages_dev=(2010,),
     vintages_full=(2010, 2011),
     max_null_pct_key_fields=10.0,
+    max_orig_without_perf_pct=0.5,
+    max_loans_with_gaps_pct=1.0,
+    max_unknown_status_pct=1.0,
+    max_disappeared_pct=0.5,
+    max_wrong_loss_sign_pct=5.0,
+    max_loan_id_mismatch_pct=0.05,
 )
 
 

@@ -173,6 +173,13 @@ Un estado es **conocido** si `delinquency_code` no es `NULL`. `RA` es un estado 
 - **El UPB se redondea a 1.000 $.** `orig_upb`, siempre. `current_upb`, mientras la antigüedad es de 6 meses o menos,
   salvo en saldos de hasta 500 $ y en préstamos modificados. `upb_ratio` puede superar ligeramente 1 sin ser un error.
 - **`00` hasta 09/2025** puede significar "ciclo antes del primer pago".
+- **`XX` antes del primer pago desde 10/2025.** Tras el cambio de ciclo, el mes previo al primer pago llega como `XX`
+  en lugar de `00`: los 13.530 meses `XX` de los vintages 2024-2025 son de este tipo, uno por préstamo. Es un nulo
+  estructural (§5.3) y no afecta al target, porque P2 deja fuera los meses anteriores al primer pago.
+- **`vantage_score` está vacío** en todos los vintages de la Release 48 (1999-2025). La Fase 2 no puede usarlo:
+  la puntuación disponible es `classic_fico`.
+- **`msa` falta en muchos préstamos:** entre el 44 % y el 92 % de cobertura según el vintage. Para cruzar con el índice
+  de precios de la vivienda se usa `zip3` o `property_state`.
 - **Signo de las pérdidas (Release 47+):** recuperaciones negativas, gastos y pérdidas positivos.
 - **`actual_loss` es nulo** en las bajas de los tres meses anteriores al fin de los datos. Afecta a la LGD de la Fase 4.
 - **El ciclo contable cambió** en 05/2019 y en 10/2025, lo que puede desplazar algunos eventos un mes.
@@ -201,7 +208,7 @@ Clave única: (`loan_id`, `snapshot_date`) dentro de cada variante.
 | `snapshot_date` | DATE | Mes del snapshot (`t`), con día 1 |
 | `vintage` | SMALLINT | Año del fichero de originación |
 | **Originación** | | |
-| `classic_fico`, `vantage_score` | SMALLINT | Puntuaciones de crédito |
+| `classic_fico`, `vantage_score` | SMALLINT | Puntuaciones de crédito. `vantage_score` es siempre nulo en la Release 48 |
 | `orig_ltv`, `orig_cltv`, `orig_dti` | SMALLINT | Ratios en %. El DTI es siempre nulo en Relief Refinance, sea HARP o no (§2.6) |
 | `orig_upb` | DECIMAL(14,2) | Importe original |
 | `orig_interest_rate` | DECIMAL(6,3) | Tipo de interés original, en % |
@@ -367,17 +374,57 @@ el conjunto de vintages cargados, no en cada fichero.
 | W2 Rangos | FICO 300-850; DTI 0-65; LTV 1-998; tipo de interés > 0 | > 0 filas |
 | W3 Originación sin rendimiento | Préstamos sin ningún mes | > 0,5 % |
 | W4 Huecos | Préstamos con meses intermedios ausentes | > 1 % |
-| W5 Estado desconocido | % de meses con `XX` o vacío, por año | > 1 % |
+| W5 Estado desconocido | % de meses con `XX` o vacío posteriores al primer pago, por año | > 1 % |
 | W6 Desapariciones | Préstamos sin código de baja que terminan antes del fin de datos | > 0,5 % |
 | W7 Tras la baja | Registros posteriores a un ZBC | > 0 filas |
 | W8 Signo de pérdidas | `net_sales_proceeds` o `mi_recoveries` positivos; `total_expenses` negativo | > 5 % de los informados |
-| W9 Vintage | El año de `loan_id` no coincide con el del fichero | > 0 filas |
-| W10 Cobertura | Primer periodo con datos en forbearance, desastre y ELTV | Distinto de 01/2014, 01/2014 y 04/2017 |
+| W9 Vintage | Préstamos cuyo año de `loan_id` no coincide con el del fichero | > 0,05 % del vintage |
+| W10 Cobertura | Primer periodo con datos en forbearance, desastre y ELTV | Anterior a 01/2014, anterior a 01/2014 y distinto de 04/2017 |
 
 W1 excluye del DTI a todo el grupo Relief Refinance porque ahí el nulo es estructural (§2.6): contarlo mediría el peso
 del programa en el vintage, no la calidad del dato. Un préstamo con el indicador nulo sí se cuenta.
 
 Los umbrales son un **punto de partida por juicio experto**. Se revisarán tras la primera carga real.
+
+### 5.3 Informe de calidad
+
+`uv run python -m mortgage_stress_test.data.quality_report` lee interim y escribe en `reports/quality/` un resumen
+(`quality_report.md`) y las tablas CSV: controles W2-W10, cobertura, mora por año, bajas por año, meses desconocidos y
+signo de las pérdidas. W1 lo da la ingesta; aquí se ve su detalle en la cobertura.
+
+**Supresión de celdas pequeñas.** El informe se puede publicar, así que ninguna celda describe a pocos préstamos:
+- Una celda con 1 a 9 préstamos se muestra como `<10`, aunque cuente meses. El 0 se muestra.
+- Si el total de la fila permitiera deducirla, se ocultan más celdas, marcadas con `*`, hasta que haya al menos dos
+  ocultas que sumen 10 préstamos o más.
+- El estado OK o AVISO se decide con los valores reales.
+- El límite de 10 es una constante del código, no un parámetro.
+- La protección actúa dentro de cada fila. No descarta deducciones que combinen márgenes distintos (vintage y año).
+
+**Nulos estructurales.** Se separan de los reales, y la cobertura se da también sobre lo aplicable:
+
+| Campo | El nulo es estructural si |
+|---|---|
+| `orig_dti` | `relief_refinance_indicator = 'Y'` |
+| `property_valuation_method` | Vintage anterior a 2017 |
+| `eltv` | Periodo anterior a 04/2017 |
+| `assistance_plan`, `disaster_flag` | Siempre: antes de 2014 no se informan y después el vacío significa "no hay" |
+| `zero_balance_date`, `zero_balance_removal_upb` | Mes sin baja |
+| `delinquency_code` | Periodo anterior a `first_payment_date` (§2.6) |
+| `vantage_score` | Vintage hasta 2025 (§2.6) |
+| Campos de pérdidas | Mes sin baja con ZBC 02, 03, 09 o 15 |
+| `actual_loss` | Además, en los tres últimos meses de datos |
+
+**Ámbito de los controles.** W2, W3, W4, W6, W7 y W9 se evalúan por vintage; W5, por año natural; W8 y W10, sobre el
+conjunto cargado, porque un vintage con pocas liquidaciones daría avisos por azar. La base de W3, W4 y W6 son los
+préstamos originados. W2 incluye también el CLTV, con el rango del LTV. W10 es "no evaluable" si los datos cargados no
+contienen el mes esperado.
+
+**W10 distingue dos tipos de campo.** El ELTV se calcula para todos los préstamos desde 04/2017, así que debe empezar
+justo ese mes. Forbearance y desastre son indicadores de evento: el primer caso depende de cuándo ocurre uno (el primer
+desastre de la muestra es de 2014-06), así que solo avisan si aparecen **antes** de 01/2014. Sin ningún caso, avisan.
+
+**W9 tiene un umbral relativo.** En la primera carga, el vintage 2008 tiene menos de 10 préstamos con otro año en el
+`loan_id`. Con un umbral de "> 0", ese aviso se repetiría en cada ejecución y acabaría ignorándose.
 
 ## 6. Parámetros en `configs/`
 
@@ -419,6 +466,7 @@ quality_thresholds:
   max_unknown_status_pct: 1.0
   max_disappeared_pct: 0.5
   max_wrong_loss_sign_pct: 5.0
+  max_loan_id_mismatch_pct: 0.05
 ```
 
 - `exempt_forbearance` activa o desactiva la exención completa. `exempt_assistance_plans` y `exempt_disaster`
@@ -541,7 +589,7 @@ Hay un test por regla, siempre con fixtures sintéticos.
 | V09 | `t` = 2013-12 | `in_forbearance` e `is_disaster_delinquency` son `NULL` |
 | V10 | `modification_flag` vacío, `Y` y `P` en `t` | `is_modified` falso, verdadero y verdadero |
 
-### 7.8 Ingesta y calidad (`tests/test_ingest.py`, `tests/test_quality.py`)
+### 7.8 Ingesta y calidad (`tests/test_ingest.py`, `tests/test_quality.py`, `tests/test_quality_report.py`)
 
 | ID | Caso | Esperado |
 |---|---|---|
@@ -557,6 +605,13 @@ Hay un test por regla, siempre con fixtures sintéticos.
 | I10 | 20 % de FICO nulo | Aviso W1 y el proceso continúa |
 | I11 | 50 % de DTI nulo, todo en Relief Refinance con LTV 95 u 80 | Sin aviso W1 |
 | I12 | 50 % de DTI nulo con indicador `N` o vacío y LTV 95 | Aviso W1 |
+| I13 | 3 FICO nulos de 30 préstamos en el informe | Nulos `<10`, informados `*`; con 10 nulos se publican |
+| I14 | 1 y 2 préstamos con huecos de 100 | Recuento `<10` en ambos; W4 avisa solo con 2 |
+| I15 | Informe con todos los defectos, incluidos `loan_id` anómalos | Ningún `loan_id` en los ficheros ni en la terminal |
+| I16 | Un defecto W2-W9 por vintage o año | Avisa solo el ámbito defectuoso |
+| I17 | W10: ELTV en 04/2017 o más tarde; desastre en 2014-06 o en 2013; datos que empiezan después | OK, aviso; OK, aviso; no evaluable |
+| I18 | `XX` en el mes anterior al primer pago y `XX` posterior | Estructural y real en la cobertura; W5 cuenta solo el segundo |
+| I19 | W9 con 0,05 % y con más del 0,05 % del vintage | Sin aviso y con aviso |
 
 ### 7.9 Propiedades de la tabla completa
 

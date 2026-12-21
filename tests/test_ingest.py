@@ -21,6 +21,12 @@ data:
   vintages_full: {from: 2005, to: 2010}
 quality_thresholds:
   max_null_pct_key_fields: 10.0
+  max_orig_without_perf_pct: 0.5
+  max_loans_with_gaps_pct: 1.0
+  max_unknown_status_pct: 1.0
+  max_disappeared_pct: 0.5
+  max_wrong_loss_sign_pct: 5.0
+  max_loan_id_mismatch_pct: 0.05
 """
 LOAN_ID = "F10Q10000001"
 
@@ -200,6 +206,7 @@ def test_q2_values_that_cannot_be_converted(workspace, orig):
 # --- Publicación ------------------------------------------------------------------------------------------------
 
 
+@pytest.mark.slow
 def test_rerun_replaces_without_duplicating(workspace):
     workspace.write(make_loan(), make_loan(loan_id="F10Q10000002"))
     first = workspace.ingest()
@@ -216,6 +223,7 @@ def test_rerun_replaces_without_duplicating(workspace):
     assert len(workspace.rows("performance")) == 198
 
 
+@pytest.mark.slow
 def test_other_vintages_are_kept(workspace):
     workspace.write(make_loan())
     workspace.write(make_loan(loan_id="F11Q10000001"), vintage=2011)
@@ -229,6 +237,7 @@ def test_other_vintages_are_kept(workspace):
     assert len(rows) == 2
 
 
+@pytest.mark.slow
 def test_one_bad_vintage_publishes_nothing(workspace):
     workspace.write(make_loan())
     workspace.ingest()
@@ -267,6 +276,7 @@ def write_vintages(workspace, *years: int) -> None:
         workspace.write(make_loan(loan_id=loan_id), vintage=year)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(
     ("args", "years"),
     [
