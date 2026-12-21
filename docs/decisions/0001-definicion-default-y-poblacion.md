@@ -40,6 +40,9 @@ original**; conviene hacerlo antes de citarlas en el informe de la Fase 5.
 | 23 | Historial de mora | Solo meses desde el primer pago |
 | 24 | `exclude_harp` con `is_harp` nulo | El préstamo se queda |
 | 25 | Validación de los parámetros del target | Antes de implementar el target |
+| 26 | Ventanas temporales | En meses de calendario (`RANGE`), no en registros (`ROWS`) |
+| 27 | Cálculo de los meses desconocidos | Meses por resolver menos meses conocidos |
+| 28 | Fechas del embudo | Las que tienen candidatas |
 
 ## Qué cuenta como default
 
@@ -243,6 +246,33 @@ Huecos de la SPEC encontrados al traducir §7 a tests, antes de implementar nada
 - S05 y S06 son errores de configuración, no del cálculo del target. Por eso están en `test_config.py` y ya pasan.
 - Cada mensaje de error nombra la clave que falla. Así, el test comprueba que se rechaza por el motivo que prueba
   el caso y no por otro.
+
+## Precisiones al implementar el target (2026-12-21)
+
+Decisiones de implementación de `data/target.py`. No cambian la definición de SPEC §4: dicen cómo se calcula.
+
+### 26. Ventanas medidas en meses de calendario (`RANGE`), no en registros (`ROWS`)
+**Descartado:** `ROWS BETWEEN 1 FOLLOWING AND 12 FOLLOWING` y `ROWS 11 PRECEDING`.
+- `ROWS` cuenta registros. Con un hueco en los datos, los 12 registros siguientes llegan más allá de t+12, y los 12
+  anteriores, más atrás de t-11. Un default en t+13 contaría como uno en la ventana.
+- `RANGE BETWEEN INTERVAL 1 MONTH FOLLOWING AND INTERVAL 12 MONTH FOLLOWING`, sobre `period` con día 1, mide meses
+  exactos aunque falten registros.
+- La regla absorbente (P4) sí usa `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`: es un acumulado de todo el
+  pasado, así que los huecos no cambian el resultado.
+- **Cómo se protege:** si se cambia a `ROWS`, fallan A12 y A13 (ventana futura) y
+  `test_past_window_is_measured_in_months_not_records` (ventana pasada; ningún caso de §7 tiene huecos en el pasado).
+
+### 27. Meses desconocidos = meses por resolver − meses con estado conocido
+**Descartado:** generar un calendario completo por préstamo y cruzarlo con los registros.
+- Meses por resolver: de t+1 a t+12, o hasta el mes anterior a la baja si la hay. Los meses de esa resolución que
+  no tienen un registro con estado conocido son `XX` o huecos: R3 los cuenta juntos con una sola resta.
+- Las desapariciones no llegan a esta resta, porque R2 va antes.
+- Evita multiplicar las filas: con 76 M de registros, un calendario por préstamo sería mucho más grande que los datos.
+
+### 28. El embudo lista las fechas con candidatas
+- `funnel_{v}.csv` tiene una fila por `snapshot_date` con al menos una candidata. Una fecha válida sin ningún préstamo
+  vivo no aparece: no tiene nada que contar.
+- El calendario empieza en el primer periodo de los vintages cargados, así que en la práctica coinciden.
 
 ## Detalles fijados al redactar
 

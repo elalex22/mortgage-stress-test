@@ -1,6 +1,6 @@
 vintage,field,total,informed,structural_nulls,real_nulls,pct_informed,pct_informed_applicable
 1999,classic_fico,50000,49614,0,386,99.23,99.23
-1999,vantage_score,50000,0,0,50000,0.0,0.0
+1999,vantage_score,50000,0,50000,0,0.0,
 1999,orig_ltv,50000,*,0,<10,*,<10
 1999,orig_cltv,50000,*,0,<10,*,<10
 1999,orig_dti,50000,47999,0,2001,96.0,96.0
@@ -22,7 +22,7 @@ vintage,field,total,informed,structural_nulls,real_nulls,pct_informed,pct_inform
 1999,relief_refinance_indicator,50000,50000,0,0,100.0,100.0
 1999,property_valuation_method,50000,0,50000,0,0.0,
 2000,classic_fico,50000,49295,0,705,98.59,98.59
-2000,vantage_score,50000,0,0,50000,0.0,0.0
+2000,vantage_score,50000,0,50000,0,0.0,
 2000,orig_ltv,50000,*,0,<10,*,<10
 2000,orig_cltv,50000,*,0,<10,*,<10
 2000,orig_dti,50000,48856,0,1144,97.71,97.71
@@ -44,7 +44,7 @@ vintage,field,total,informed,structural_nulls,real_nulls,pct_informed,pct_inform
 2000,relief_refinance_indicator,50000,50000,0,0,100.0,100.0
 2000,property_valuation_method,50000,0,50000,0,0.0,
 2001,classic_fico,50000,49747,0,253,99.49,99.49
-2001,vantage_score,50000,0,0,50000,0.0,0.0
+2001,vantage_score,50000,0,50000,0,0.0,
 2001,orig_ltv,50000,50000,0,0,100.0,100.0
 2001,orig_cltv,50000,50000,0,0,100.0,100.0
 2001,orig_dti,50000,48892,0,1108,97.78,97.78
@@ -66,7 +66,7 @@ vintage,field,total,informed,structural_nulls,real_nulls,pct_informed,pct_inform
 2001,relief_refinance_indicator,50000,50000,0,0,100.0,100.0
 2001,property_valuation_method,50000,0,50000,0,0.0,
 2002,classic_fico,50000,49592,0,408,99.18,99.18
-2002,vantage_score,50000,0,0,50000,0.0,0.0
+2002,vantage_score,50000,0,50000,0,0.0,
 2002,orig_ltv,50000,*,0,<10,*,<10
 2002,orig_cltv,50000,*,0,<10,*,<10
 2002,orig_dti,50000,48997,0,1003,97.99,97.99
@@ -88,7 +88,7 @@ vintage,field,total,informed,structural_nulls,real_nulls,pct_informed,pct_inform
 2002,relief_refinance_indicator,50000,50000,0,0,100.0,100.0
 2002,property_valuation_method,50000,0,50000,0,0.0,
 2003,classic_fico,50000,49977,0,23,99.95,99.95
-2003,vantage_score,50000,0,0,50000,0.0,0.0
+2003,vantage_score,50000,0,50000,0,0.0,
 2003,orig_ltv,50000,*,0,<10,*,<10
 2003,orig_cltv,50000,*,0,<10,*,<10
 2003,orig_dti,50000,49049,0,951,98.1,98.1
@@ -110,7 +110,7 @@ vintage,field,total,informed,structural_nulls,real_nulls,pct_informed,pct_inform
 2003,relief_refinance_indicator,50000,50000,0,0,100.0,100.0
 2003,property_valuation_method,50000,0,50000,0,0.0,
 2004,classic_fico,50000,49959,0,41,99.92,99.92
-2004,vantage_score,50000,0,0,50000,0.0,0.0
+2004,vantage_score,50000,0,50000,0,0.0,
 2004,orig_ltv,50000,*,0,<10,*,<10
 2004,orig_cltv,50000,*,0,<10,*,<10
 2004,orig_dti,50000,49083,0,917,98.17,98.17
@@ -132,7 +132,7 @@ vintage,field,total,informed,structural_nulls,real_nulls,pct_informed,pct_inform
 2004,relief_refinance_indicator,50000,50000,0,0,100.0,100.0
 2004,property_valuation_method,50000,0,50000,0,0.0,
 2005,classic_fico,50000,49959,0,41,99.92,99.92
-2005,vantage_score,50000,0,0,50000,0.0,0.0
+2005,vantage_score,50000,0,50000,0,0.0,
 2005,orig_ltv,50000,*,0,<10,*,<10
 2005,orig_cltv,50000,*,0,<10,*,<10
 2005,orig_dti,50000,48468,0,1532,96.94,96.94
@@ -154,7 +154,7 @@ vintage,field,total,informed,structural_nulls,real_nulls,pct_informed,pct_inform
 2005,relief_refinance_indicator,50000,50000,0,0,100.0,100.0
 2005,property_valuation_method,50000,0,50000,0,0.0,
 2006,classic_fico,50000,49954,0,46,99.91,99.91
-2006,vantage_score,50000,0,0,50000,0.0,0.0
+2006,vantage_score,50000,0,50000,0,0.0,
 2006,orig_ltv,50000,*,0,<10,*,<10
 2006,orig_cltv,50000,*,0,<10,*,<10
 2006,orig_dti,50000,48931,0,1069,97.86,97.86
@@ -176,7 +176,7 @@ vintage,field,total,informed,structural_nulls,real_nulls,pct_informed,pct_inform
 2006,relief_refinance_indicator,50000,50000,0,0,100.0,100.0
 2006,property_valuation_method,50000,0,50000,0,0.0,
 2007,classic_fico,50000,49962,0,38,99.92,99.92
-2007,vantage_score,50000,0,0,50000,0.0,0.0
+2007,vantage_score,50000,0,50000,0,0.0,
 2007,orig_ltv,50000,*,0,<10,*,<10
 2007,orig_cltv,50000,*,0,<10,*,<10
 2007,orig_dti,50000,48876,0,1124,97.75,97.75
@@ -198,7 +198,7 @@ vintage,field,total,informed,structural_nulls,real_nulls,pct_informed,pct_inform
 2007,relief_refinance_indicator,50000,50000,0,0,100.0,100.0
 2007,property_valuation_method,50000,0,50000,0,0.0,
 2008,classic_fico,50000,49965,0,35,99.93,99.93
-2008,vantage_score,50000,0,0,50000,0.0,0.0
+2008,vantage_score,50000,0,50000,0,0.0,
 2008,orig_ltv,50000,*,0,<10,*,<10
 2008,orig_cltv,50000,*,0,<10,*,<10
 2008,orig_dti,50000,48974,0,1026,97.95,97.95
@@ -220,7 +220,7 @@ vintage,field,total,informed,structural_nulls,real_nulls,pct_informed,pct_inform
 2008,relief_refinance_indicator,50000,50000,0,0,100.0,100.0
 2008,property_valuation_method,50000,0,50000,0,0.0,
 2009,classic_fico,50000,*,0,<10,*,<10
-2009,vantage_score,50000,0,0,50000,0.0,0.0
+2009,vantage_score,50000,0,50000,0,0.0,
 2009,orig_ltv,50000,*,0,<10,*,<10
 2009,orig_cltv,50000,*,0,<10,*,<10
 2009,orig_dti,50000,44538,5364,98,89.08,99.78
@@ -242,7 +242,7 @@ vintage,field,total,informed,structural_nulls,real_nulls,pct_informed,pct_inform
 2009,relief_refinance_indicator,50000,50000,0,0,100.0,100.0
 2009,property_valuation_method,50000,0,50000,0,0.0,
 2010,classic_fico,50000,*,0,<10,*,<10
-2010,vantage_score,50000,0,0,50000,0.0,0.0
+2010,vantage_score,50000,0,50000,0,0.0,
 2010,orig_ltv,50000,*,0,<10,*,<10
 2010,orig_cltv,50000,*,0,<10,*,<10
 2010,orig_dti,50000,35338,14641,21,70.68,99.94
@@ -264,7 +264,7 @@ vintage,field,total,informed,structural_nulls,real_nulls,pct_informed,pct_inform
 2010,relief_refinance_indicator,50000,50000,0,0,100.0,100.0
 2010,property_valuation_method,50000,0,50000,0,0.0,
 2011,classic_fico,50000,50000,0,0,100.0,100.0
-2011,vantage_score,50000,0,0,50000,0.0,0.0
+2011,vantage_score,50000,0,50000,0,0.0,
 2011,orig_ltv,50000,*,0,<10,*,<10
 2011,orig_cltv,50000,*,0,<10,*,<10
 2011,orig_dti,50000,34502,*,<10,69.0,<10
@@ -286,7 +286,7 @@ vintage,field,total,informed,structural_nulls,real_nulls,pct_informed,pct_inform
 2011,relief_refinance_indicator,50000,50000,0,0,100.0,100.0
 2011,property_valuation_method,50000,0,50000,0,0.0,
 2012,classic_fico,50000,50000,0,0,100.0,100.0
-2012,vantage_score,50000,0,0,50000,0.0,0.0
+2012,vantage_score,50000,0,50000,0,0.0,
 2012,orig_ltv,50000,*,0,<10,*,<10
 2012,orig_cltv,50000,*,0,<10,*,<10
 2012,orig_dti,50000,32600,*,<10,65.2,<10
@@ -308,7 +308,7 @@ vintage,field,total,informed,structural_nulls,real_nulls,pct_informed,pct_inform
 2012,relief_refinance_indicator,50000,50000,0,0,100.0,100.0
 2012,property_valuation_method,50000,0,50000,0,0.0,
 2013,classic_fico,50000,*,0,<10,*,<10
-2013,vantage_score,50000,0,0,50000,0.0,0.0
+2013,vantage_score,50000,0,50000,0,0.0,
 2013,orig_ltv,50000,50000,0,0,100.0,100.0
 2013,orig_cltv,50000,50000,0,0,100.0,100.0
 2013,orig_dti,50000,35616,*,<10,71.23,<10
@@ -330,7 +330,7 @@ vintage,field,total,informed,structural_nulls,real_nulls,pct_informed,pct_inform
 2013,relief_refinance_indicator,50000,50000,0,0,100.0,100.0
 2013,property_valuation_method,50000,0,50000,0,0.0,
 2014,classic_fico,50000,49987,0,13,99.97,99.97
-2014,vantage_score,50000,0,0,50000,0.0,0.0
+2014,vantage_score,50000,0,50000,0,0.0,
 2014,orig_ltv,50000,*,0,<10,*,<10
 2014,orig_cltv,50000,*,0,<10,*,<10
 2014,orig_dti,50000,42691,*,<10,85.38,<10
@@ -352,7 +352,7 @@ vintage,field,total,informed,structural_nulls,real_nulls,pct_informed,pct_inform
 2014,relief_refinance_indicator,50000,50000,0,0,100.0,100.0
 2014,property_valuation_method,50000,0,50000,0,0.0,
 2015,classic_fico,50000,50000,0,0,100.0,100.0
-2015,vantage_score,50000,0,0,50000,0.0,0.0
+2015,vantage_score,50000,0,50000,0,0.0,
 2015,orig_ltv,50000,*,0,<10,*,<10
 2015,orig_cltv,50000,*,0,<10,*,<10
 2015,orig_dti,50000,45980,*,<10,91.96,<10
@@ -374,7 +374,7 @@ vintage,field,total,informed,structural_nulls,real_nulls,pct_informed,pct_inform
 2015,relief_refinance_indicator,50000,50000,0,0,100.0,100.0
 2015,property_valuation_method,50000,0,50000,0,0.0,
 2016,classic_fico,50000,50000,0,0,100.0,100.0
-2016,vantage_score,50000,0,0,50000,0.0,0.0
+2016,vantage_score,50000,0,50000,0,0.0,
 2016,orig_ltv,50000,50000,0,0,100.0,100.0
 2016,orig_cltv,50000,50000,0,0,100.0,100.0
 2016,orig_dti,50000,47472,*,<10,94.94,<10
@@ -396,7 +396,7 @@ vintage,field,total,informed,structural_nulls,real_nulls,pct_informed,pct_inform
 2016,relief_refinance_indicator,50000,50000,0,0,100.0,100.0
 2016,property_valuation_method,50000,0,50000,0,0.0,
 2017,classic_fico,50000,*,0,<10,*,<10
-2017,vantage_score,50000,0,0,50000,0.0,0.0
+2017,vantage_score,50000,0,50000,0,0.0,
 2017,orig_ltv,50000,50000,0,0,100.0,100.0
 2017,orig_cltv,50000,50000,0,0,100.0,100.0
 2017,orig_dti,50000,48194,*,<10,96.39,<10
@@ -418,7 +418,7 @@ vintage,field,total,informed,structural_nulls,real_nulls,pct_informed,pct_inform
 2017,relief_refinance_indicator,50000,50000,0,0,100.0,100.0
 2017,property_valuation_method,50000,445,0,49555,0.89,0.89
 2018,classic_fico,50000,49985,0,15,99.97,99.97
-2018,vantage_score,50000,0,0,50000,0.0,0.0
+2018,vantage_score,50000,0,50000,0,0.0,
 2018,orig_ltv,50000,*,0,<10,*,<10
 2018,orig_cltv,50000,*,0,<10,*,<10
 2018,orig_dti,50000,49487,*,<10,98.97,<10
@@ -440,7 +440,7 @@ vintage,field,total,informed,structural_nulls,real_nulls,pct_informed,pct_inform
 2018,relief_refinance_indicator,50000,50000,0,0,100.0,100.0
 2018,property_valuation_method,50000,1513,0,48487,3.03,3.03
 2019,classic_fico,50000,49982,0,18,99.96,99.96
-2019,vantage_score,50000,0,0,50000,0.0,0.0
+2019,vantage_score,50000,0,50000,0,0.0,
 2019,orig_ltv,50000,50000,0,0,100.0,100.0
 2019,orig_cltv,50000,*,0,<10,*,<10
 2019,orig_dti,50000,49969,*,<10,99.94,<10
@@ -462,7 +462,7 @@ vintage,field,total,informed,structural_nulls,real_nulls,pct_informed,pct_inform
 2019,relief_refinance_indicator,50000,50000,0,0,100.0,100.0
 2019,property_valuation_method,50000,5436,0,44564,10.87,10.87
 2020,classic_fico,50000,*,0,<10,*,<10
-2020,vantage_score,50000,0,0,50000,0.0,0.0
+2020,vantage_score,50000,0,50000,0,0.0,
 2020,orig_ltv,50000,50000,0,0,100.0,100.0
 2020,orig_cltv,50000,50000,0,0,100.0,100.0
 2020,orig_dti,50000,50000,0,0,100.0,100.0
@@ -484,7 +484,7 @@ vintage,field,total,informed,structural_nulls,real_nulls,pct_informed,pct_inform
 2020,relief_refinance_indicator,50000,50000,0,0,100.0,100.0
 2020,property_valuation_method,50000,50000,0,0,100.0,100.0
 2021,classic_fico,50000,*,0,<10,*,<10
-2021,vantage_score,50000,0,0,50000,0.0,0.0
+2021,vantage_score,50000,0,50000,0,0.0,
 2021,orig_ltv,50000,50000,0,0,100.0,100.0
 2021,orig_cltv,50000,50000,0,0,100.0,100.0
 2021,orig_dti,50000,*,0,<10,*,<10
@@ -506,7 +506,7 @@ vintage,field,total,informed,structural_nulls,real_nulls,pct_informed,pct_inform
 2021,relief_refinance_indicator,50000,50000,0,0,100.0,100.0
 2021,property_valuation_method,50000,50000,0,0,100.0,100.0
 2022,classic_fico,50000,*,0,<10,*,<10
-2022,vantage_score,50000,0,0,50000,0.0,0.0
+2022,vantage_score,50000,0,50000,0,0.0,
 2022,orig_ltv,50000,50000,0,0,100.0,100.0
 2022,orig_cltv,50000,50000,0,0,100.0,100.0
 2022,orig_dti,50000,*,0,<10,*,<10
@@ -528,7 +528,7 @@ vintage,field,total,informed,structural_nulls,real_nulls,pct_informed,pct_inform
 2022,relief_refinance_indicator,50000,50000,0,0,100.0,100.0
 2022,property_valuation_method,50000,50000,0,0,100.0,100.0
 2023,classic_fico,50000,49984,0,16,99.97,99.97
-2023,vantage_score,50000,0,0,50000,0.0,0.0
+2023,vantage_score,50000,0,50000,0,0.0,
 2023,orig_ltv,50000,50000,0,0,100.0,100.0
 2023,orig_cltv,50000,50000,0,0,100.0,100.0
 2023,orig_dti,50000,*,0,<10,*,<10
@@ -550,7 +550,7 @@ vintage,field,total,informed,structural_nulls,real_nulls,pct_informed,pct_inform
 2023,relief_refinance_indicator,50000,50000,0,0,100.0,100.0
 2023,property_valuation_method,50000,50000,0,0,100.0,100.0
 2024,classic_fico,50000,49985,0,15,99.97,99.97
-2024,vantage_score,50000,0,0,50000,0.0,0.0
+2024,vantage_score,50000,0,50000,0,0.0,
 2024,orig_ltv,50000,50000,0,0,100.0,100.0
 2024,orig_cltv,50000,50000,0,0,100.0,100.0
 2024,orig_dti,50000,*,0,<10,*,<10
@@ -572,7 +572,7 @@ vintage,field,total,informed,structural_nulls,real_nulls,pct_informed,pct_inform
 2024,relief_refinance_indicator,50000,50000,0,0,100.0,100.0
 2024,property_valuation_method,50000,50000,0,0,100.0,100.0
 2025,classic_fico,50000,49981,0,19,99.96,99.96
-2025,vantage_score,50000,0,0,50000,0.0,0.0
+2025,vantage_score,50000,0,50000,0,0.0,
 2025,orig_ltv,50000,50000,0,0,100.0,100.0
 2025,orig_cltv,50000,50000,0,0,100.0,100.0
 2025,orig_dti,50000,*,0,<10,*,<10

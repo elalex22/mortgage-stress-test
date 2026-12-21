@@ -4,12 +4,6 @@ Cómo leer un caso: `case("D02", {"2015-04": "1 2 3"})` es el préstamo base de 
 hasta 2026-06) con mora 1, 2 y 3 desde 2015-04, mirado en el snapshot t = 2015-03. La sintaxis de las fichas está en
 `fixtures/sflld.py`: `n` meses de mora, `RA`, `XX`, `_` sin registro, sufijos F/R/T (plan), D (desastre), M/P
 (modificación), `Z<código>` (baja) y `*k` (repetir).
-
-**Estado: parte A.** `target.py` es un esqueleto, así que los tests están marcados con `PENDING`, un xfail estricto
-que solo acepta `NotImplementedError`:
-- `strict=True`: cuando un test empiece a pasar en la parte B, pytest falla hasta que se le quite la marca.
-- `raises=NotImplementedError`: un caso mal escrito (una ficha que no se ingiere, un assert con un error) aparece
-  como fallo real y no se esconde detrás del "fallo esperado".
 """
 
 from collections import Counter
@@ -39,10 +33,6 @@ from mortgage_stress_test.data.target import (
     main,
     snapshot_dates,
     table_partition,
-)
-
-PENDING = pytest.mark.xfail(
-    strict=True, raises=NotImplementedError, reason="pendiente: parte B"
 )
 
 # Préstamos de ayuda (SPEC §2.4, columna 28): `Y` es Relief Refinance; es HARP solo con LTV > 80. El DTI falta siempre.
@@ -352,31 +342,26 @@ def test_case_book_ingests_cleanly(book):
 # --- 7.1 a 7.5 --------------------------------------------------------------------------------------------------
 
 
-@PENDING
 @pytest.mark.parametrize(("item", "expected"), params(DEFAULT_TRIGGER))
 def test_default_trigger(book, item, expected):
     assert book.outcome(item) == expected
 
 
-@PENDING
 @pytest.mark.parametrize(("item", "expected"), params(POPULATION))
 def test_population(book, item, expected):
     assert book.outcome(item) == expected
 
 
-@PENDING
 @pytest.mark.parametrize(("item", "expected"), params(EXCLUDE_HARP))
 def test_exclude_harp(book, item, expected):
     assert book.outcome(item, exclude_harp=True) == expected
 
 
-@PENDING
 @pytest.mark.parametrize(("item", "expected"), params(PREPAYMENT))
 def test_prepayment(book, item, expected):
     assert book.outcome(item) == expected
 
 
-@PENDING
 @pytest.mark.parametrize(
     ("item", "main_expected", "strict_expected"), params(VARIANT_CASES)
 )
@@ -385,7 +370,6 @@ def test_variants(book, item, main_expected, strict_expected):
     assert book.outcome(item, variant="strict") == strict_expected
 
 
-@PENDING
 def test_f10_same_row_in_both_variants(book):
     """F10: con la ventana antes de 2014 no hay ayuda informada, así que la fila es idéntica en ambas."""
     item = next(c for c, *_ in VARIANT_CASES if c.id == "F10")
@@ -394,7 +378,6 @@ def test_f10_same_row_in_both_variants(book):
     assert main_row == strict_row
 
 
-@PENDING
 @pytest.mark.parametrize(("item", "expected"), params(WINDOW_RESOLUTION))
 def test_window_resolution(book, item, expected):
     assert book.outcome(item) == expected
@@ -407,7 +390,6 @@ def dates_in(rows, year: int) -> list[date]:
     return [r["snapshot_date"] for r in rows if r["snapshot_date"].year == year]
 
 
-@PENDING
 def test_s01_quarterly_dates(book):
     rows = book.rows_of(S01)
     assert dates_in(rows, 2015) == [date(2015, m, 1) for m in (3, 6, 9, 12)]
@@ -416,19 +398,16 @@ def test_s01_quarterly_dates(book):
     }
 
 
-@PENDING
 def test_s02_monthly_dates(book):
     rows = book.rows_of(S02, snapshot_frequency="monthly")
     assert dates_in(rows, 2015) == [date(2015, m, 1) for m in range(1, 13)]
 
 
-@PENDING
 def test_s03_last_valid_snapshot(book):
     assert book.outcome(S03) == Included(0)
     assert snapshot_dates(CONFIG, date(2010, 1, 1)).valid[-1] == date(2025, 6, 1)
 
 
-@PENDING
 def test_s04_censored_date_is_dropped_whole(book):
     """t+12 = 2026-09 es posterior al fin de datos: la fecha no existe, aunque el default ya se haya visto."""
     assert book.outcome(S04) == NO_CANDIDATE
@@ -444,7 +423,6 @@ def test_s04_censored_date_is_dropped_whole(book):
 # --- 7.7 Variables ----------------------------------------------------------------------------------------------
 
 
-@PENDING
 @pytest.mark.parametrize("variant", VARIANTS)
 def test_v01_no_information_leakage(book, variant):
     """Cambiar todo lo posterior a t no cambia ninguna variable, en ninguna fecha <= t.
@@ -474,7 +452,6 @@ def test_v01_no_information_leakage(book, variant):
     assert outcome(base[t]) != outcome(changed[t])
 
 
-@PENDING
 @pytest.mark.parametrize(("item", "expected"), params(FEATURES))
 def test_features(book, item, expected):
     row = book.row(item)
@@ -518,7 +495,6 @@ def outputs(book, tmp_path_factory):
     return root, built
 
 
-@PENDING
 @pytest.mark.parametrize("variant", VARIANTS)
 def test_g01_unique_key(outputs, variant):
     report, rows = outputs[1][variant]
@@ -528,7 +504,6 @@ def test_g01_unique_key(outputs, variant):
     assert all(r["default_12m"] in (0, 1) for r in rows)
 
 
-@PENDING
 @pytest.mark.parametrize("variant", VARIANTS)
 def test_g02_at_most_four_quarterly_defaults_per_loan(outputs, variant):
     _, rows = outputs[1][variant]
@@ -536,7 +511,6 @@ def test_g02_at_most_four_quarterly_defaults_per_loan(outputs, variant):
     assert defaults and max(defaults.values()) <= 4
 
 
-@PENDING
 @pytest.mark.parametrize("variant", VARIANTS)
 def test_g03_funnel_balances(outputs, variant):
     root, built = outputs
@@ -552,7 +526,6 @@ def test_g03_funnel_balances(outputs, variant):
         assert (root / "reports" / f"{name}_{variant}.csv").is_file()
 
 
-@PENDING
 def test_g04_main_and_strict_properties(book):
     """SPEC §4.5: población de strict incluida en la de main; default de main <= strict; iguales antes de 2014."""
     main_rows, strict_rows = (book.run(v) for v in VARIANTS)
@@ -580,7 +553,6 @@ def test_g04_main_and_strict_properties(book):
 
 
 @pytest.mark.slow
-@PENDING
 def test_g05_same_config_same_table(book, tmp_path):
     for run in ("a", "b"):
         build_modeling_table(
@@ -603,7 +575,6 @@ def test_g05_same_config_same_table(book, tmp_path):
 
 
 @pytest.mark.slow
-@PENDING
 def test_g06_no_loan_id_in_reports_or_terminal(book, tmp_path, capsys):
     """Nuevo (no está en §7): a reports/ solo llegan agregados, como en el informe de calidad (I15)."""
     from pathlib import Path

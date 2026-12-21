@@ -188,34 +188,34 @@ W4,2022,préstamos con huecos,0,50000,0.0,> 1 %,OK
 W4,2023,préstamos con huecos,0,50000,0.0,> 1 %,OK
 W4,2024,préstamos con huecos,0,50000,0.0,> 1 %,OK
 W4,2025,préstamos con huecos,0,50000,0.0,> 1 %,OK
-W5,1999,meses XX o vacíos,0,233486,0.0,> 1 %,OK
-W5,2000,meses XX o vacíos,0,780781,0.0,> 1 %,OK
-W5,2001,meses XX o vacíos,0,1228105,0.0,> 1 %,OK
-W5,2002,meses XX o vacíos,0,1424643,0.0,> 1 %,OK
-W5,2003,meses XX o vacíos,0,1350409,0.0,> 1 %,OK
-W5,2004,meses XX o vacíos,0,1459122,0.0,> 1 %,OK
-W5,2005,meses XX o vacíos,0,1782314,0.0,> 1 %,OK
-W5,2006,meses XX o vacíos,0,2129557,0.0,> 1 %,OK
-W5,2007,meses XX o vacíos,0,2505082,0.0,> 1 %,OK
-W5,2008,meses XX o vacíos,0,2871877,0.0,> 1 %,OK
-W5,2009,meses XX o vacíos,0,3050460,0.0,> 1 %,OK
-W5,2010,meses XX o vacíos,0,3122638,0.0,> 1 %,OK
-W5,2011,meses XX o vacíos,0,3131426,0.0,> 1 %,OK
-W5,2012,meses XX o vacíos,0,3089165,0.0,> 1 %,OK
-W5,2013,meses XX o vacíos,0,2928971,0.0,> 1 %,OK
-W5,2014,meses XX o vacíos,0,3087144,0.0,> 1 %,OK
-W5,2015,meses XX o vacíos,0,3294688,0.0,> 1 %,OK
-W5,2016,meses XX o vacíos,0,3447383,0.0,> 1 %,OK
-W5,2017,meses XX o vacíos,0,3566863,0.0,> 1 %,OK
-W5,2018,meses XX o vacíos,0,3750891,0.0,> 1 %,OK
-W5,2019,meses XX o vacíos,0,3959334,0.0,> 1 %,OK
-W5,2020,meses XX o vacíos,0,3787530,0.0,> 1 %,OK
-W5,2021,meses XX o vacíos,0,3239819,0.0,> 1 %,OK
-W5,2022,meses XX o vacíos,0,3169965,0.0,> 1 %,OK
-W5,2023,meses XX o vacíos,0,3499356,0.0,> 1 %,OK
-W5,2024,meses XX o vacíos,0,3854996,0.0,> 1 %,OK
-W5,2025,meses XX o vacíos,10290,4127543,0.25,> 1 %,OK
-W5,2026,meses XX o vacíos,3240,2065602,0.16,> 1 %,OK
+W5,1999,meses XX tras el primer pago,0,233486,0.0,> 1 %,OK
+W5,2000,meses XX tras el primer pago,0,780781,0.0,> 1 %,OK
+W5,2001,meses XX tras el primer pago,0,1228105,0.0,> 1 %,OK
+W5,2002,meses XX tras el primer pago,0,1424643,0.0,> 1 %,OK
+W5,2003,meses XX tras el primer pago,0,1350409,0.0,> 1 %,OK
+W5,2004,meses XX tras el primer pago,0,1459122,0.0,> 1 %,OK
+W5,2005,meses XX tras el primer pago,0,1782314,0.0,> 1 %,OK
+W5,2006,meses XX tras el primer pago,0,2129557,0.0,> 1 %,OK
+W5,2007,meses XX tras el primer pago,0,2505082,0.0,> 1 %,OK
+W5,2008,meses XX tras el primer pago,0,2871877,0.0,> 1 %,OK
+W5,2009,meses XX tras el primer pago,0,3050460,0.0,> 1 %,OK
+W5,2010,meses XX tras el primer pago,0,3122638,0.0,> 1 %,OK
+W5,2011,meses XX tras el primer pago,0,3131426,0.0,> 1 %,OK
+W5,2012,meses XX tras el primer pago,0,3089165,0.0,> 1 %,OK
+W5,2013,meses XX tras el primer pago,0,2928971,0.0,> 1 %,OK
+W5,2014,meses XX tras el primer pago,0,3087144,0.0,> 1 %,OK
+W5,2015,meses XX tras el primer pago,0,3294688,0.0,> 1 %,OK
+W5,2016,meses XX tras el primer pago,0,3447383,0.0,> 1 %,OK
+W5,2017,meses XX tras el primer pago,0,3566863,0.0,> 1 %,OK
+W5,2018,meses XX tras el primer pago,0,3750891,0.0,> 1 %,OK
+W5,2019,meses XX tras el primer pago,0,3959334,0.0,> 1 %,OK
+W5,2020,meses XX tras el primer pago,0,3787530,0.0,> 1 %,OK
+W5,2021,meses XX tras el primer pago,0,3239819,0.0,> 1 %,OK
+W5,2022,meses XX tras el primer pago,0,3169965,0.0,> 1 %,OK
+W5,2023,meses XX tras el primer pago,0,3499356,0.0,> 1 %,OK
+W5,2024,meses XX tras el primer pago,0,3854996,0.0,> 1 %,OK
+W5,2025,meses XX tras el primer pago,0,4127543,0.0,> 1 %,OK
+W5,2026,meses XX tras el primer pago,0,2065602,0.0,> 1 %,OK
 W6,1999,préstamos sin código de baja,0,50000,0.0,> 0.5 %,OK
 W6,2000,préstamos sin código de baja,0,50000,0.0,> 0.5 %,OK
 W6,2001,préstamos sin código de baja,0,50000,0.0,> 0.5 %,OK
@@ -273,33 +273,33 @@ W7,2025,registros tras la baja,0,541883,0.0,> 0,OK
 W8,conjunto,net_sales_proceeds,72,19681,0.37,> 5 %,OK
 W8,conjunto,mi_recoveries,0,19681,0.0,> 5 %,OK
 W8,conjunto,total_expenses,87,19681,0.44,> 5 %,OK
-W9,1999,año de loan_id distinto,0,50000,0.0,> 0,OK
-W9,2000,año de loan_id distinto,0,50000,0.0,> 0,OK
-W9,2001,año de loan_id distinto,0,50000,0.0,> 0,OK
-W9,2002,año de loan_id distinto,0,50000,0.0,> 0,OK
-W9,2003,año de loan_id distinto,0,50000,0.0,> 0,OK
-W9,2004,año de loan_id distinto,0,50000,0.0,> 0,OK
-W9,2005,año de loan_id distinto,0,50000,0.0,> 0,OK
-W9,2006,año de loan_id distinto,0,50000,0.0,> 0,OK
-W9,2007,año de loan_id distinto,0,50000,0.0,> 0,OK
-W9,2008,año de loan_id distinto,<10,50000,<10,> 0,AVISO
-W9,2009,año de loan_id distinto,0,50000,0.0,> 0,OK
-W9,2010,año de loan_id distinto,0,50000,0.0,> 0,OK
-W9,2011,año de loan_id distinto,0,50000,0.0,> 0,OK
-W9,2012,año de loan_id distinto,0,50000,0.0,> 0,OK
-W9,2013,año de loan_id distinto,0,50000,0.0,> 0,OK
-W9,2014,año de loan_id distinto,0,50000,0.0,> 0,OK
-W9,2015,año de loan_id distinto,0,50000,0.0,> 0,OK
-W9,2016,año de loan_id distinto,0,50000,0.0,> 0,OK
-W9,2017,año de loan_id distinto,0,50000,0.0,> 0,OK
-W9,2018,año de loan_id distinto,0,50000,0.0,> 0,OK
-W9,2019,año de loan_id distinto,0,50000,0.0,> 0,OK
-W9,2020,año de loan_id distinto,0,50000,0.0,> 0,OK
-W9,2021,año de loan_id distinto,0,50000,0.0,> 0,OK
-W9,2022,año de loan_id distinto,0,50000,0.0,> 0,OK
-W9,2023,año de loan_id distinto,0,50000,0.0,> 0,OK
-W9,2024,año de loan_id distinto,0,50000,0.0,> 0,OK
-W9,2025,año de loan_id distinto,0,50000,0.0,> 0,OK
-W10,conjunto,forbearance (primer mes: 2014-01; primero con 10 préstamos: 2014-01),,,,distinto de 2014-01,OK
-W10,conjunto,disaster_flag (primer mes: <10; primero con 10 préstamos: 2014-06),,,,distinto de 2014-01,AVISO
+W9,1999,año de loan_id distinto,0,50000,0.0,> 0.05 %,OK
+W9,2000,año de loan_id distinto,0,50000,0.0,> 0.05 %,OK
+W9,2001,año de loan_id distinto,0,50000,0.0,> 0.05 %,OK
+W9,2002,año de loan_id distinto,0,50000,0.0,> 0.05 %,OK
+W9,2003,año de loan_id distinto,0,50000,0.0,> 0.05 %,OK
+W9,2004,año de loan_id distinto,0,50000,0.0,> 0.05 %,OK
+W9,2005,año de loan_id distinto,0,50000,0.0,> 0.05 %,OK
+W9,2006,año de loan_id distinto,0,50000,0.0,> 0.05 %,OK
+W9,2007,año de loan_id distinto,0,50000,0.0,> 0.05 %,OK
+W9,2008,año de loan_id distinto,<10,50000,<10,> 0.05 %,OK
+W9,2009,año de loan_id distinto,0,50000,0.0,> 0.05 %,OK
+W9,2010,año de loan_id distinto,0,50000,0.0,> 0.05 %,OK
+W9,2011,año de loan_id distinto,0,50000,0.0,> 0.05 %,OK
+W9,2012,año de loan_id distinto,0,50000,0.0,> 0.05 %,OK
+W9,2013,año de loan_id distinto,0,50000,0.0,> 0.05 %,OK
+W9,2014,año de loan_id distinto,0,50000,0.0,> 0.05 %,OK
+W9,2015,año de loan_id distinto,0,50000,0.0,> 0.05 %,OK
+W9,2016,año de loan_id distinto,0,50000,0.0,> 0.05 %,OK
+W9,2017,año de loan_id distinto,0,50000,0.0,> 0.05 %,OK
+W9,2018,año de loan_id distinto,0,50000,0.0,> 0.05 %,OK
+W9,2019,año de loan_id distinto,0,50000,0.0,> 0.05 %,OK
+W9,2020,año de loan_id distinto,0,50000,0.0,> 0.05 %,OK
+W9,2021,año de loan_id distinto,0,50000,0.0,> 0.05 %,OK
+W9,2022,año de loan_id distinto,0,50000,0.0,> 0.05 %,OK
+W9,2023,año de loan_id distinto,0,50000,0.0,> 0.05 %,OK
+W9,2024,año de loan_id distinto,0,50000,0.0,> 0.05 %,OK
+W9,2025,año de loan_id distinto,0,50000,0.0,> 0.05 %,OK
+W10,conjunto,forbearance (primer mes: 2014-01; primero con 10 préstamos: 2014-01),,,,anterior a 2014-01,OK
+W10,conjunto,disaster_flag (primer mes: <10; primero con 10 préstamos: 2014-06),,,,anterior a 2014-01,OK
 W10,conjunto,eltv (primer mes: 2017-04; primero con 10 préstamos: 2017-04),,,,distinto de 2017-04,OK

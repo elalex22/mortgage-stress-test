@@ -390,7 +390,7 @@ year,field,total,informed,structural_nulls,real_nulls,pct_informed,pct_informed_
 2024,total_expenses,3854996,*,3854833,<10,*,<10
 2024,actual_loss,3854996,*,3854833,<10,*,<10
 2025,current_upb,4127543,4127543,0,0,100.0,100.0
-2025,delinquency_code,4127543,4117253,0,10290,99.75,99.75
+2025,delinquency_code,4127543,4117253,10290,0,99.75,100.0
 2025,remaining_months,4127543,4127524,0,19,100.0,100.0
 2025,current_interest_rate,4127543,4127543,0,0,100.0,100.0
 2025,ddlpi,4127543,31808,0,4095735,0.77,0.77
@@ -405,7 +405,7 @@ year,field,total,informed,structural_nulls,real_nulls,pct_informed,pct_informed_
 2025,total_expenses,4127543,*,4127305,<10,*,<10
 2025,actual_loss,4127543,*,4127305,<10,*,<10
 2026,current_upb,2065602,2065602,0,0,100.0,100.0
-2026,delinquency_code,2065602,2062362,0,3240,99.84,99.84
+2026,delinquency_code,2065602,2062362,3240,0,99.84,100.0
 2026,remaining_months,2065602,*,0,<10,*,<10
 2026,current_interest_rate,2065602,2065602,0,0,100.0,100.0
 2026,ddlpi,2065602,19098,0,2046504,0.92,0.92

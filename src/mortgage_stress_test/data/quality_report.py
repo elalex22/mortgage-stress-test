@@ -797,13 +797,18 @@ def report_from_counts(
     return QualityReport(tables, _markdown(config, vintages, tables, fields))
 
 
+def write_table(table: Table, path: Path) -> None:
+    """Escribe una tabla ya enmascarada como CSV UTF-8 con saltos `\\n`, igual en Windows que en Linux."""
+    with path.open("w", encoding="utf-8", newline="") as f:
+        writer = csv.writer(f, lineterminator="\n")
+        writer.writerow(table.header)
+        writer.writerows(table.rows)
+
+
 def write_report(report: QualityReport, output_dir: Path) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
     for name, table in report.tables.items():
-        with (output_dir / f"{name}.csv").open("w", encoding="utf-8", newline="") as f:
-            writer = csv.writer(f, lineterminator="\n")
-            writer.writerow(table.header)
-            writer.writerows(table.rows)
+        write_table(table, output_dir / f"{name}.csv")
     (output_dir / "quality_report.md").write_text(
         report.markdown, encoding="utf-8", newline="\n"
     )

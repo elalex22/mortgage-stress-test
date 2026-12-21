@@ -17,8 +17,6 @@ vintages juntos no son los de la cartera real.
 
 | Control | Qué mide | Estado | Ámbitos con aviso | Avisa si |
 |---|---|---|---|---|
-| W9 | Vintage incoherente con loan_id | AVISO | 1 de 27 | > 0 |
-| W10 | Inicio de la cobertura | AVISO | 1 de 3 | distinto de 2014-01, distinto de 2017-04 |
 | W2 | Valores fuera de rango | OK | 0 de 135 | > 0 |
 | W3 | Originación sin rendimiento | OK | 0 de 27 | > 0.5 % |
 | W4 | Préstamos con huecos | OK | 0 de 27 | > 1 % |
@@ -26,15 +24,14 @@ vintages juntos no son los de la cartera real.
 | W6 | Desapariciones sin código de baja | OK | 0 de 27 | > 0.5 % |
 | W7 | Registros posteriores a la baja | OK | 0 de 27 | > 0 |
 | W8 | Signo de las pérdidas | OK | 0 de 3 | > 5 % |
+| W9 | Vintage incoherente con loan_id | OK | 0 de 27 | > 0.05 % |
+| W10 | Inicio de la cobertura | OK | 0 de 3 | anterior a 2014-01, distinto de 2017-04 |
 
 Un aviso no detiene el proceso: señala algo que conviene revisar. Detalle: [controls.csv](controls.csv).
 
 ### Detalle de los avisos
 
-| Control | Ámbito | Medida | Afectados | Base | % | Avisa si | Estado |
-|---|---|---|---|---|---|---|---|
-| W9 | 2008 | año de loan_id distinto | \<10 | 50.000 | \<10 | > 0 | AVISO |
-| W10 | conjunto | disaster_flag (primer mes: <10; primero con 10 préstamos: 2014-06) | - | - | - | distinto de 2014-01 | AVISO |
+Sin datos.
 
 ## Cobertura
 
@@ -47,7 +44,7 @@ tienen alguna parte con menos de 10 préstamos; en un vintage completo suele ind
 | Campo | Peor % informado | Cuándo | Grupos ocultos | Nulos estructurales |
 |---|---|---|---|---|
 | `classic_fico` | 98.59 | 2000 | 7 | - |
-| `vantage_score` | 0.00 | 1999 | 0 | - |
+| `vantage_score` | - | - | 0 | No se informa en ningún vintage hasta 2025 |
 | `orig_ltv` | 100.00 | 2001 | 16 | - |
 | `orig_cltv` | 100.00 | 2001 | 17 | - |
 | `orig_dti` | 96.00 | 1999 | 14 | Refinanciaciones de ayuda: el programa no informa el DTI |
@@ -79,7 +76,7 @@ Datos: [coverage_origination.csv](coverage_origination.csv).
 | Campo | Peor % informado | Cuándo | Grupos ocultos | Nulos estructurales |
 |---|---|---|---|---|
 | `current_upb` | 100.00 | 1999 | 0 | - |
-| `delinquency_code` | 99.75 | 2025 | 0 | - |
+| `delinquency_code` | 100.00 | 1999 | 0 | Mes anterior al primer pago: desde 10/2025 llega como XX |
 | `remaining_months` | 100.00 | 1999 | 16 | - |
 | `current_interest_rate` | 100.00 | 1999 | 0 | - |
 | `ddlpi` | 0.01 | 1999 | 0 | - |
@@ -98,7 +95,7 @@ Datos: [coverage_performance.csv](coverage_performance.csv).
 
 ## Mora por año
 
-Meses-préstamo por código. `03+` reúne de 3 a 99 meses; `XX` incluye el código vacío. Datos: [delinquency_by_year.csv](delinquency_by_year.csv).
+Meses-préstamo por código. `03+` reúne de 3 a 99 meses; `XX` incluye el código vacío y los meses anteriores al primer pago, que la cobertura separa como estructurales. Datos: [delinquency_by_year.csv](delinquency_by_year.csv).
 
 | Año | Meses | n_00 | n_01 | n_02 | n_03+ | n_RA | n_XX | pct_00 | pct_01 | pct_02 | pct_03+ | pct_RA | pct_XX |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -168,7 +165,7 @@ Préstamos por Zero Balance Code, según el año de la baja. Datos: [zero_balanc
 
 ## Meses desconocidos por vintage
 
-`XX` es un registro sin estado de mora. Un mes sin registro es un hueco entre el primero y el último. Datos: [unknown_months_by_vintage.csv](unknown_months_by_vintage.csv).
+`XX` es un registro sin estado de mora posterior al primer pago: los anteriores son estructurales y no cuentan. Un mes sin registro es un hueco entre el primero y el último. Datos: [unknown_months_by_vintage.csv](unknown_months_by_vintage.csv).
 
 | Vintage | Registros | Meses XX | % XX | Meses sin registro | % sin registro |
 |---|---|---|---|---|---|
@@ -197,8 +194,8 @@ Préstamos por Zero Balance Code, según el año de la baja. Datos: [zero_balanc
 | 2021 | 2.657.066 | 0 | 0.00 | 0 | 0.00 |
 | 2022 | 2.151.863 | 0 | 0.00 | 0 | 0.00 |
 | 2023 | 1.567.055 | 0 | 0.00 | 0 | 0.00 |
-| 2024 | 1.074.005 | 10 | 0.00 | 0 | 0.00 |
-| 2025 | 541.883 | 13.520 | 2.50 | 0 | 0.00 |
+| 2024 | 1.074.005 | 0 | 0.00 | 0 | 0.00 |
+| 2025 | 541.883 | 0 | 0.00 | 0 | 0.00 |
 
 ## Meses desconocidos por año
 
@@ -232,8 +229,8 @@ Los mismos meses, según el año natural en que ocurren. Datos: [unknown_months_
 | 2022 | 3.169.965 | 0 | 0.00 | \<10 | \<10 |
 | 2023 | 3.499.356 | 0 | 0.00 | \<10 | \<10 |
 | 2024 | 3.854.996 | 0 | 0.00 | 0 | 0.00 |
-| 2025 | 4.127.543 | 10.290 | 0.25 | 0 | 0.00 |
-| 2026 | 2.065.602 | 3.240 | 0.16 | 0 | 0.00 |
+| 2025 | 4.127.543 | 0 | 0.00 | 0 | 0.00 |
+| 2026 | 2.065.602 | 0 | 0.00 | 0 | 0.00 |
 
 ## Signo de las pérdidas
 
@@ -381,4 +378,6 @@ Desde la Release 47, las recuperaciones son negativas y los gastos y pérdidas, 
 
 - La supresión protege dentro de cada fila. No descarta deducciones que combinen tablas con márgenes
   distintos, como vintage y año natural. Por eso no se publican totales generales.
-- La base de W3, W4 y W6 son los préstamos originados, tengan o no rendimiento.
+- La base de W3, W4, W6 y W9 son los préstamos originados, tengan o no rendimiento.
+- W10 exige que el ELTV empiece justo en la fecha esperada. Forbearance y desastre son eventos: basta con que
+  no aparezcan antes, porque su primer caso depende de cuándo ocurren.
