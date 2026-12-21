@@ -11,9 +11,9 @@ seis bloques; en cada pregunta se compararon opciones con sus pros, contras y la
 cambia, se actualizan a la vez este documento, SPEC_fase2.md y los tests.
 
 Sobre las fuentes: igual que en la 0001, las referencias a Basilea, EBA, BCE e IFRS 9 resumen la práctica conocida y
-**no se han contrastado con el texto original**. También quedan por contrastar la lista de estados con ejecución
-judicial y los nombres exactos de los ficheros de FHFA. Toda la evidencia numérica es agregada (consultas del
-2026-12-21 sobre la tabla `main`).
+**no se han contrastado con el texto original**. Sí están contrastados (2026-12-21) los nombres y el formato de los
+ficheros de FHFA (en fhfa.gov, SPEC_fase2 §2.1) y la lista de estados con ejecución judicial (con la fuente citada en
+la decisión 42). Toda la evidencia numérica es agregada (consultas del 2026-12-21 sobre la tabla `main`).
 
 ## Resumen
 
@@ -24,7 +24,7 @@ judicial y los nombres exactos de los ficheros de FHFA. Toda la evidencia numér
 | 33 | Validación cruzada | Ventana expansiva por año; 5 folds para seleccionar, 14 para informar |
 | 34 | Test in-time | Préstamos no muestreados; un trozo aparte para calibrar el retador |
 | 35 | LTV indexado | `current_upb` sobre el valor actualizado con el HPI por zip3 o estado |
-| 36 | Desfase del HPI | Trimestre anterior a `t`, también en la base |
+| 36 | Desfase del HPI | Trimestre anterior a `t` en la referencia; la base, sin desfase (revisada) |
 | 37 | ELTV | Solo como contraste desde 2017 |
 | 38 | Serie del HPI | All-transactions en zip3 y estado |
 | 39 | Variables de calendario | Prohibidas como predictores |
@@ -106,12 +106,22 @@ judicial y los nombres exactos de los ficheros de FHFA. Toda la evidencia numér
 - zip3 si está publicado en los dos trimestres del cociente; si no, el estado en los dos. Mezclar niveles en un mismo
   cociente compararía índices con bases distintas.
 
-### 36. Desfase: trimestre anterior a `t`
-**Descartado:** el trimestre de `t`; los dos con el contemporáneo como sensibilidad.
+### 36. Desfase: trimestre anterior a `t` en la referencia; la base, sin desfase
+**Descartado:** el trimestre de `t`; los dos con el contemporáneo como sensibilidad; el desfase también en la base
+(versión inicial de esta decisión).
 - FHFA publica unos 2 meses después del fin del trimestre. En el snapshot de marzo de 2008, el índice del 1T-2008 no
   existía. Usarlo incumpliría la regla anti-fuga de SPEC §3. Es lo que haría un banco en producción.
-- **También la base va desfasada:** así el cociente vale 1 cuando el préstamo se puntúa en su trimestre de
-  originación, en lugar de incorporar una variación aún no publicada.
+- **Revisión del 2026-12-21 (pedida por el usuario al aprobar el plan de implementación): la base NO lleva
+  desfase.** La versión inicial desfasaba también el trimestre de originación, para que el cociente valiera 1 en el
+  trimestre de concesión. Pero el desfase es un problema de *publicación*, y solo afecta a la fecha de referencia:
+  - El índice del trimestre de originación ya está publicado en cualquier snapshot posterior.
+  - La tasación de origen (y por tanto `orig_ltv`) ya incorpora los precios de ese trimestre.
+  - Con el desfase en los dos lados, el cociente mediría la variación desde el trimestre **anterior** a la
+    concesión. En 2008, cada préstamo recibiría la caída de precios del trimestre previo a su firma, que ya estaba en su
+    tasación: el LTV saldría sistemáticamente sobreestimado al caer los precios (y al revés al subir).
+- **Regla resultante:** `base` = trimestre de originación; `ref` = trimestre anterior a `t`; si `ref ≤ base`, el
+  cociente vale 1 (aún no se conoce ninguna variación desde la concesión). Ejemplo: concedido en 1T-2008, en 2008-06
+  el cociente es 1; en 2008-09, HPI(2T-2008) / HPI(1T-2008). Tests H03, H03b y H08-H08d.
 - **Coste:** el LTV va unos 3 meses por detrás de los precios; en la caída rápida de 2008 se nota.
 
 ### 37. ELTV: solo contraste
@@ -166,6 +176,35 @@ judicial y los nombres exactos de los ficheros de FHFA. Toda la evidencia numér
   Comparar un préstamo a 15 años con el tipo a 30 inflaría su SATO negativo.
 - **Estado judicial:** rasgo estructural (proceso de ejecución más largo, otro calendario de REO y bajas), no
   cíclico. Es la alternativa a 50 dummies de estado, que absorberían el ciclo regional del satélite por estado.
+- **Lista de estados judiciales (contrastada el 2026-12-21).** 22 estados: CT, DE, FL, IA, IL, IN, KS, KY, LA, ME,
+  ND, NE, NJ, NM, NY, OH, OK, PA, SC, SD, VT, WI.
+  - **Fuente:** Cordell, L. y Lambie-Hanson, L. (2015), *A Cost-Benefit Analysis of Judicial Foreclosure Delay and a
+    Preliminary Look at New Mortgage Servicing Rules*, Federal Reserve Bank of Philadelphia, Working Paper 15-14.
+    Figura 1, "Dominant State Foreclosure Practices" (p. 18), y el texto de la p. 4: "28 states and the District of
+    Columbia are classified as statutory, while 22 states primarily use judicial foreclosure". Usa la clasificación
+    de Cordell et al. (2015) y Cutts y Merrill (2008). La Figura 9 del mismo documento confirma los estados pequeños
+    del noreste.
+  - **Cambios frente a la lista inicial** (escrita de memoria, "por contrastar"): entran **NE** y **SD**; sale **HI**
+    (*statutory* en la fuente); sale **PR**, que la fuente no clasifica y que además no tiene HPI.
+  - Es la práctica **dominante**: algunos estados admiten las dos vías, y la ley puede haber cambiado desde 2015.
+    Para una variable estructural es suficiente.
+  - La fuente se guarda en configs/ (`judicial_states_source`). **Si es `null`, `pd.features` avisa** en la terminal
+    y en `features_summary_{v}.md` de que la lista no está contrastada (test H18): una lista sin fuente no puede pasar
+    desapercibida.
+- **Lo que la fuente no clasifica es desconocido, no "extrajudicial"** (pedido por el usuario el 2026-12-21).
+  `judicial_state` toma tres valores:
+  - `true`: el estado está en `judicial_states`;
+  - `false`: la fuente lo clasifica (`classified_states`: los 50 estados y DC) y no como judicial;
+  - `NULL`: la fuente no lo clasifica (PR, GU, VI y demás territorios) o `property_state` es nulo.
+  - **Por qué:** con un `false`, PR quedaría mezclado con los estados *statutory* y el modelo atribuiría a esos
+    préstamos un régimen de ejecución que nadie ha comprobado. El nulo dice la verdad ("no se sabe") y el tratamiento
+    de nulos ya previsto lo recoge: categoría `Missing` propia en el binning (SPEC_fase2 §4.3) y nulo nativo en el
+    LightGBM. Es el mismo criterio que la Fase 1 con `in_forbearance` antes de 2014, donde un `false` afirmaría que no
+    hubo ayuda.
+  - `judicial_states` debe estar contenida en `classified_states` (la configuración lo valida). Para clasificar PR
+    habría que añadirlo a las dos listas, citando una fuente que lo clasifique (tests H11 y H11b).
+  - **Coste:** la variable deja de ser binaria pura; el grupo nulo es muy pequeño, así que en el binning se fusionará
+    probablemente con el tramo de WoE más cercano (§4.3), y se documentará.
 - **Incentivo de refinanciación (descartado):** el tipo actual menos el de mercado predice bien el default de
   prestatarios atrapados en 2008-2010, pero depende del tipo de mercado, que es macro: se solaparía con el satélite y
   obligaría a proyectar tipos en cada escenario de la Fase 4.
@@ -336,3 +375,13 @@ No se preguntaron en la entrevista; se comunicaron al usuario y se pueden cambia
 10. **`ltv_indexed` obligatoria** y exenta de PSI y correlación (decisión 43). Confirmado por el usuario.
 11. **`is_disaster_delinquency` fuera de las candidatas:** muy pocos casos fuera de 2017; trabajo futuro.
 12. **Binning:** 20 pretramos, 8 tramos como máximo, 5 % de las filas y 50 eventos por tramo como mínimo.
+
+Fijados al implementar §2 (2026-12-21):
+
+13. **Formato de FHFA:** el HPI zip3 solo existe en Excel, con el zip3 como número (se rellena a 3 cifras); `openpyxl`
+    pasa a ser dependencia principal. Los zip3 que FHFA sustituye por el índice de su MSA o del resto del estado
+    cuentan como `zip3` (el tipo no cambia dentro de un zip3). PR y territorios no tienen índice: `ltv_indexed` nulo.
+14. **Contraste con el ELTV:** además de la mediana se da la diferencia media (pedida por el usuario); el aviso sigue
+    siendo sobre la mediana. Solo se evalúan y publican los años con al menos 10 préstamos.
+15. **Sin pyarrow:** las tablas de polars pasan a DuckDB a través de un Parquet temporal, para no añadir una
+    dependencia pesada solo para eso.

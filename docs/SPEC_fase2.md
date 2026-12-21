@@ -53,22 +53,37 @@ salida de la fase, no un defecto (decisión 49).
 | Entrada | Ruta | Origen |
 |---|---|---|
 | Tabla de modelización | `data/processed/modeling_table/variant={main,strict}/data.parquet` | Fase 1 (SPEC §3) |
-| HPI por zip3 | `data/external/hpi/hpi_at_zip3.*` | FHFA, *House Price Index, all-transactions, three-digit ZIP*, trimestral, sin desestacionalizar |
-| HPI por estado | `data/external/hpi/hpi_at_state.*` | FHFA, *all-transactions, state*, trimestral, sin desestacionalizar |
+| HPI por zip3 | `data/external/hpi/hpi_at_zip3.xlsx` | FHFA, *All-Transactions, Three-Digit ZIP Codes (Developmental Index; NSA)*, trimestral: `hpi_at_3zip.xlsx` |
+| HPI por estado | `data/external/hpi/hpi_at_state.csv` | FHFA, *All-Transactions, States (NSA)*, trimestral: `hpi_at_state.csv` |
 | PMMS 30 años | `data/external/fred/MORTGAGE30US.csv` | FRED, serie semanal `MORTGAGE30US` (Freddie Mac PMMS) |
 | PMMS 15 años | `data/external/fred/MORTGAGE15US.csv` | FRED, serie semanal `MORTGAGE15US` (desde 1991) |
-| Estados con ejecución judicial | `configs/phase2.yaml` (`judicial_states`) | Lista fija (§2.5) |
+| Estados con ejecución judicial | `configs/phase2.yaml` (`judicial_states`, `judicial_states_source`) | Lista con fuente citada (§2.5) |
+
+**Formato real de FHFA** (comprobado en fhfa.gov el 2026-12-21; URL en configs/):
+- **zip3:** solo se publica en Excel. 4 filas de título y la cabecera `Three-Digit ZIP Code | Year | Quarter |
+  Index (NSA) | Index Type`. **El zip3 viene como número** (`10`, no `010`): se rellena con ceros a 3 cifras. 882
+  zip3, todos desde 1T-1995 (= 100 en cada zip3) hasta la última publicación, sin huecos; unas pocas celdas vacías.
+  Cuando la muestra de un zip3 es pequeña, FHFA publica en su lugar el índice de su MSA o del resto del estado
+  (`Index Type`: `Native 3-Digit ZIP index`, `MSA/MSAD Index`, `Balance of State`). El tipo no cambia nunca dentro de
+  un zip3, así que el cociente de §2.2 no mezcla índices.
+- **Estado:** CSV sin cabecera, `estado,año,trimestre,índice`, desde 1T-1975; 50 estados y DC.
+- **Puerto Rico y territorios no tienen índice** en ninguno de los dos ficheros (los zip3 de PR, 006-009, no
+  están): su `ltv_indexed` es nulo y va a la categoría `Missing` (§4.3).
+- Los lectores buscan la cabecera por su texto y validan columnas, trimestres y valores: si FHFA cambia el formato,
+  el error lo dice, y una descarga que no se puede leer no sustituye a la anterior.
 
 - Solo se modelizan snapshots desde `representative_from` (2002-03, SPEC §2.1). Las filas anteriores se puntúan
   (§8), pero no entrenan ni validan.
 - Todo `data/external/` queda bajo `/data/`, que ya está en `.gitignore`.
 - `uv run python -m mortgage_stress_test.pd.external` descarga las cuatro series. Las URL están en configs/, no en el
-  código. La descarga usa la biblioteca estándar (`urllib`).
-- **Clave de FRED:** se lee de la variable de entorno `FRED_API_KEY` (cargada desde `.env`). Si falta, error claro
-  que nombra la variable. **La clave nunca aparece en la terminal, en los logs ni en los ficheros escritos**, tampoco
-  dentro de una URL en un mensaje de error.
-- Las descargas son idempotentes: si el fichero existe, no se vuelve a descargar salvo con `--refresh`. Se guarda junto
-  a cada fichero la fecha de descarga, porque FHFA y FRED revisan sus series (§2.3).
+  código. La descarga usa la biblioteca estándar (`urllib`); el Excel se lee con `openpyxl`.
+- **Clave de FRED:** se lee de la variable de entorno `FRED_API_KEY` o, si no está, del fichero `.env` (`--env-file`).
+  Si falta, error claro que nombra la variable, **antes** de descargar nada. **La clave nunca aparece en la terminal, en
+  los logs ni en los ficheros escritos**, tampoco dentro de una URL en un mensaje de error: los errores de `urllib`
+  se relanzan con un mensaje propio, sin la URL ni la excepción original.
+- Las descargas son idempotentes: si el fichero existe, no se vuelve a descargar salvo con `--refresh`. Junto a cada
+  fichero se guarda `<fichero>.meta.json` con la fecha de descarga y la URL sin parámetros, porque FHFA y FRED revisan
+  sus series (§2.3). FRED se pide en JSON y se guarda como CSV `date,value` (el `.` de FRED, sin dato, queda vacío).
 
 ### 2.2 LTV indexado
 
@@ -81,36 +96,43 @@ importa cuánto se debe frente a lo que vale la vivienda **hoy**: un prestatario
 
 ```
 valor_orig_i  = orig_upb_i / (orig_ltv_i / 100)
-q_orig_i      = trimestre de (first_payment_date_i − 2 meses)
-ref(t)        = trimestre anterior al que contiene t
-base_i        = trimestre anterior a q_orig_i
-valor_t_i     = valor_orig_i × HPI(ref(t)) / HPI(base_i)
+base_i        = trimestre de (first_payment_date_i − 2 meses)            -- trimestre de originación, SIN desfase
+ref_i(t)      = max(trimestre anterior al que contiene t, base_i)        -- desfase de publicación
+valor_t_i     = valor_orig_i × HPI(ref_i(t)) / HPI(base_i)
 ltv_indexed   = 100 × current_upb_i,t / valor_t_i
 ```
 
 **Precisiones:**
 1. **Fecha de originación.** El SFLLD no la publica. Se aproxima con `first_payment_date − 2 meses`: el primer pago
    llega uno o dos meses después de la firma. Un error de un mes casi nunca cambia el trimestre de referencia.
-2. **Desfase de publicación (decisión 36).** FHFA publica el índice de un trimestre unos 2 meses después de que
-   acabe. En `t` = 2008-03 se usa el 4T-2007, que ya estaba publicado; el 1T-2008 salió en mayo. Así se cumple la
-   regla anti-fuga de SPEC §3: todo se calcula con datos disponibles en `t`.
-3. **Mismo desfase en las dos referencias.** El denominador también usa el trimestre anterior a la originación. El
-   cociente mide la revalorización entre dos fechas desplazadas un trimestre, y un préstamo puntuado en el mismo
-   trimestre en que se originó tiene un cociente de 1, no una variación que aún no se conocía.
-4. **Geografía (decisión 21).** Se usa el índice del `zip3` del préstamo si FHFA lo publica **en los dos trimestres**
-   (`ref(t)` y `base_i`); si no, el del `property_state`. Nunca se mezclan niveles en el mismo cociente.
-5. **Nulos.** Si falta `orig_ltv`, `current_upb` o el índice en los dos niveles, `ltv_indexed` es nulo. El nulo es una
-   categoría propia en el binning (§4.3).
+2. **Desfase de publicación, solo en la referencia (decisión 36).** FHFA publica el índice de un trimestre unos 2
+   meses después de que acabe. En `t` = 2008-03 se usa el 4T-2007, que ya estaba publicado; el 1T-2008 salió en mayo.
+   Así se cumple la regla anti-fuga de SPEC §3: todo se calcula con datos disponibles en `t`.
+3. **La base no lleva desfase.** El índice del trimestre de originación ya está publicado en cualquier snapshot
+   posterior, y la tasación de origen ya incorpora los precios de ese trimestre. Desfasar también la base aplicaría a
+   cada préstamo la variación del trimestre **anterior** a su concesión, que ya está en su tasación: en 2008, una
+   caída de precios que no le afecta. **Si `ref` no es posterior a `base`** (un préstamo puntuado en su trimestre de
+   originación o en el siguiente), aún no se conoce ninguna variación desde la concesión y el cociente vale 1; por eso
+   el `max`. Ejemplo: concedido en 1T-2008, en `t` = 2008-06 el cociente es 1; en `t` = 2008-09 es
+   HPI(2T-2008) / HPI(1T-2008).
+4. **Geografía (decisión 21).** Se usa el índice del `zip3` del préstamo si existe **en los dos trimestres**
+   (`ref` y `base`); si no, el del `property_state` en los dos. Nunca se mezclan niveles en el mismo cociente. Los zip3
+   que FHFA sustituye por el índice de su MSA o del resto del estado (§2.1) cuentan como `zip3`.
+5. **Nulos.** Si falta `orig_ltv`, `current_upb` o el índice en los dos niveles (PR y territorios, §2.1),
+   `ltv_indexed` es nulo. El nulo es una categoría propia en el binning (§4.3).
 6. **Numerador.** `current_upb` incluye la parte que no devenga intereses de los préstamos modificados: es deuda
    igualmente. En los primeros 6 meses el UPB está redondeado a 1.000 $ (SPEC §2.6); el efecto es despreciable.
 
 Columnas nuevas: `ltv_indexed` (DOUBLE), `hpi_level` (`zip3`, `state` o `none`) y `hpi_ratio`
 (`HPI(ref(t)) / HPI(base_i)`, útil para depurar y para la Fase 4).
 
-**Contraste con el ELTV (decisión 37).** El ELTV no entra en el modelo. Desde el snapshot 2017-06 se compara con
-`ltv_indexed` por año: correlación de Spearman, mediana de la diferencia y % de filas con |diferencia| > 10 puntos.
-Es una prueba de calidad de la construcción. Genera un **aviso** (no bloquea) si la correlación de Spearman de algún
-año es < 0,8 o si la mediana de la diferencia supera ±10 puntos.
+**Contraste con el ELTV (decisión 37).** El ELTV no entra en el modelo. Desde el snapshot 2017-06 (el primero
+trimestral desde que existe el ELTV, 04/2017) se compara con `ltv_indexed` por año, en las filas con los dos:
+correlación de Spearman (con rangos medios en los empates), diferencia media y mediana (`ltv_indexed − eltv`) y % de
+filas con |diferencia| > 10 puntos. Es una prueba de calidad de la construcción. Genera un **aviso** (no bloquea) si la
+correlación de Spearman de algún año es < 0,8 o si la mediana de la diferencia supera ±10 puntos. Solo se evalúan y
+publican los años con al menos 10 préstamos. Se hace con `main` (el LTV indexado es igual en las dos variantes) y se
+escribe en `reports/pd_model/eltv_check.csv` y `eltv_check.png`.
 
 ### 2.3 Serie del HPI (decisión 38)
 
@@ -121,6 +143,7 @@ año es < 0,8 o si la mediana de la diferencia supera ±10 puntos.
 - **Limitación documentada:** FHFA revisa la serie histórica en cada publicación. Se usa la publicación descargada,
   no la que existía en cada `t`. Es una pequeña fuga por revisiones que no se corrige (reconstruir vintages no
   compensa) y se cita en el informe.
+- La serie zip3 empieza en 1T-1995; las vintages 1999+ se originan desde 1998, así que su base siempre existe.
 
 ### 2.4 SATO (*spread at origination*) (decisión 42)
 
@@ -145,16 +168,32 @@ sato       = orig_interest_rate − pmms_mes
   REO y las bajas (E2 y E3 del target).
 - Es un rasgo estructural y estable, no cíclico. Sustituye a 50 dummies de estado, que absorberían el ciclo regional
   que debe explicar el satélite por estado.
-- **Lista inicial** (práctica habitual en la literatura; **por contrastar con una fuente legal antes de
-  implementar**): CT, DE, FL, HI, IL, IN, IA, KS, KY, LA, ME, NJ, NM, NY, ND, OH, OK, PA, SC, VT, WI, más PR.
-- Estado nulo o fuera de la lista: `false`.
+- **Lista** (22 estados, contrastada el 2026-12-21): CT, DE, FL, IA, IL, IN, KS, KY, LA, ME, ND, NE, NJ, NM, NY, OH,
+  OK, PA, SC, SD, VT, WI. **Fuente:** Cordell, L. y Lambie-Hanson, L. (2015), *A Cost-Benefit Analysis of Judicial
+  Foreclosure Delay and a Preliminary Look at New Mortgage Servicing Rules*, Federal Reserve Bank of Philadelphia,
+  Working Paper 15-14, Figura 1 (p. 18; "28 estados y DC *statutory*, 22 judiciales", p. 4), que sigue la
+  clasificación de Cordell et al. (2015) y Cutts y Merrill (2008). Es la **práctica dominante** de cada estado.
+- Frente a la lista inicial de esta spec: entran **NE** y **SD**, sale **HI** (*statutory* en la fuente) y sale **PR**,
+  que la fuente no clasifica (además, PR no tiene HPI, §2.1).
+- La fuente vive en configs/ (`judicial_states_source`). Si se deja en `null`, `pd.features` avisa en la terminal y en
+  el informe de que la lista no está contrastada.
+- **Tres valores** (decisión 42): `true` si el estado está en `judicial_states`; `false` si está en
+  `classified_states` (las 51 jurisdicciones que clasifica la fuente: 50 estados y DC) pero no es judicial; **`NULL`
+  (desconocido)** si la fuente no lo clasifica (PR y territorios) o el estado es nulo. La fuente no dice que esos
+  préstamos sean extrajudiciales, así que `false` sería una afirmación sin respaldo. El nulo es una categoría propia
+  en el binning (§4.3). `judicial_states` debe estar dentro de `classified_states`.
 
 ### 2.6 Tabla de variables
 
 `uv run python -m mortgage_stress_test.pd.features --variant main` (o `strict`) lee la tabla de la Fase 1 y los datos
 externos y escribe `data/processed/features/variant={v}/data.parquet`: todas las columnas de la Fase 1 más
 `ltv_indexed`, `hpi_level`, `hpi_ratio`, `sato`, `judicial_state`, `segment` (§5.1), `num_borrowers_group` (`1`,
-`2+`), `in_forbearance_model` (§4.3), `hash_bucket` y `split` (§3).
+`2+`), `in_forbearance_model` (§4.3), `hash_bucket` y `split` (§3). Las dos últimas se añaden con el muestreo (§3).
+
+Se calcula para todas las filas, también las anteriores a `representative_from`. La tabla y sus informes se publican a
+la vez o no se publica nada. Además escribe `reports/pd_model/features_summary_{v}.md`: avisos, filas por `hpi_level`,
+nulos de `ltv_indexed` y `sato`, la lista judicial con su fuente y (con `main`) el contraste con el ELTV. Devuelve 0 si
+publica (con o sin avisos) y 2 si falta una entrada.
 
 ## 3. Muestreo y particiones temporales
 
@@ -251,7 +290,7 @@ WoE, para que no dependa del signo.
 | `num_borrowers_group` | binaria | — | 1 / 2+ (SPEC §2.6) |
 | `first_time_homebuyer`, `occupancy_status`, `property_type`, `loan_purpose`, `channel` | categóricas | — | |
 | `is_relief_refinance` | binaria | — | |
-| `judicial_state` | binaria | — | |
+| `judicial_state` | binaria con nulo | — | Nulo = jurisdicción que la fuente no clasifica (§2.5) |
 | `delinquency_months` | numérica | creciente | Solo en el segmento en mora (en el otro vale 0) |
 | `max_delinquency_12m` | numérica | creciente | |
 | `months_delinquent_12m` | numérica | creciente | |
@@ -294,7 +333,7 @@ media baja. La forma creciente obligatoria es correcta; si el binning necesita f
 | `orig_dti` | `is_relief_refinance = true` (nulo estructural, decisión 16) | Se excluye del ajuste del binning del DTI; al transformar recibe **WoE = 0** (neutro). El efecto del programa lo lleva `is_relief_refinance` (decisión 40) |
 | `orig_dti` | Nulo sin Relief Refinance | Categoría propia (`Missing` de `optbinning`), con su WoE |
 | `in_forbearance` | Nulo (snapshots anteriores a 2014) | `in_forbearance_model = false`. Una categoría "no informado" sería una dummy de "antes de 2014" (decisión 41) |
-| `ltv_indexed`, `sato`, `classic_fico`, resto | Nulo | Categoría propia `Missing`. Si tiene menos del mínimo de filas de un tramo, se fusiona con el tramo de WoE más cercano y se documenta |
+| `ltv_indexed`, `sato`, `judicial_state`, `classic_fico`, resto | Nulo | Categoría propia `Missing`. Si tiene menos del mínimo de filas de un tramo, se fusiona con el tramo de WoE más cercano y se documenta |
 | Categóricas | Categoría con < 5 % de las filas | Se agrupa con otras (`cat_cutoff` de `optbinning`) |
 
 **Nunca se imputa con la media ni con la mediana.**
@@ -532,6 +571,7 @@ Todos aceptan `--config` (por defecto `configs/phase2.yaml`). Código en el subp
 | `reports/pd_model/metrics.csv` | Todas las métricas de §7.1 por modelo, segmento y muestra | Sí, con `disclosure` |
 | `reports/pd_model/calibration_by_year.csv`, `calibration_by_grade.csv` | PD media, tasa, O/E y color | Sí, con `disclosure` |
 | `reports/pd_model/overlay.csv`, `strict_vs_main.csv`, `eltv_check.csv` | §6.4, §7.4 y §2.2 | Sí, con `disclosure` |
+| `reports/pd_model/features_summary_{v}.md` | Cobertura del HPI, nulos, avisos, fuente de la lista judicial y contraste con el ELTV (§2.6) | Sí, con `disclosure` |
 | `reports/pd_model/oe_by_quarter_{v}.csv` | Por `snapshot_date` desde `representative_from` y por segmento: filas, defaults, suma de PD, PD media, tasa observada y O/E. Es la serie de partida del satélite (§12) | Sí, con `disclosure` |
 | `reports/pd_model/validation_report.md` | Informe de validación | Sí |
 
@@ -580,7 +620,11 @@ Las mismas reglas que la Fase 1 (SPEC §5.3 y §8.2):
 - **PD de media del ciclo:** no es PiT hasta la Fase 3.
 - **Cartera joven al principio** del desarrollo (17 meses de antigüedad media en 2002-03, SPEC §4.7).
 - **`is_disaster_delinquency`** no se usa como variable.
-- **Lista de estados judiciales y referencias regulatorias** por contrastar con las fuentes originales (§2.5, §6.2).
+- **Puerto Rico y territorios:** sin HPI ni clasificación judicial en la fuente, así que `ltv_indexed` y
+  `judicial_state` son nulos (categoría `Missing`) (§2.1, §2.5).
+- **Estados judiciales:** la clasificación es la práctica dominante en 2015 (§2.5); algunos estados admiten las dos
+  vías y la ley puede haber cambiado después. Es una variable estructural, no un cálculo de plazos.
+- **Referencias regulatorias** por contrastar con las fuentes originales (§6.2).
 
 ## 10. Parámetros en `configs/phase2.yaml`
 
@@ -593,17 +637,21 @@ inputs:
   variant_for_training: main             # único valor admitido
 
 external:
-  hpi_zip3_url: "..."                    # FHFA, all-transactions, three-digit ZIP
-  hpi_state_url: "..."                   # FHFA, all-transactions, state
+  hpi_zip3_url: "https://www.fhfa.gov/hpi/download/quarterly_datasets/hpi_at_3zip.xlsx"
+  hpi_state_url: "https://www.fhfa.gov/hpi/download/quarterly_datasets/hpi_at_state.csv"
+  fred_base_url: "https://api.stlouisfed.org/fred/series/observations"   # sin parámetros: se rechaza un `?`
   fred_series: {term_30: MORTGAGE30US, term_15: MORTGAGE15US}
   fred_api_key_env: FRED_API_KEY         # nombre de la variable, nunca la clave
   short_term_max_months: 180
+  timeout_seconds: 120
 
 features:
   origination_lag_months: 2
-  hpi_publication_lag_quarters: 1
-  judicial_states: [CT, DE, FL, HI, IL, IN, IA, KS, KY, LA, ME, NJ, NM, NY, ND, OH, OK, PA, SC, VT, WI, PR]
-  eltv_check: {from: "2017-06", min_spearman: 0.8, max_median_diff: 10}
+  hpi_publication_lag_quarters: 1        # solo en la referencia, no en la base (decisión 36)
+  judicial_states: [CT, DE, FL, IA, IL, IN, KS, KY, LA, ME, ND, NE, NJ, NM, NY, OH, OK, PA, SC, SD, VT, WI]
+  classified_states: [AK, AL, ..., WY]   # las 51 jurisdicciones que clasifica la fuente; fuera de ellas, NULL
+  judicial_states_source: "Cordell y Lambie-Hanson (2015), FRB Philadelphia WP 15-14, Figura 1"   # null = aviso
+  eltv_check: {from: "2017-06", min_spearman: 0.8, max_median_diff: 10, large_diff: 10}
 
 sampling:
   mode: full                             # full | dev
@@ -660,7 +708,8 @@ validation:
 Reglas de validación: los periodos están ordenados y separados al menos 12 meses (desarrollo → OOT); el desarrollo
 empieza en o después de `representative_from`; los rangos de buckets son disjuntos y caen en `[0, n_buckets)`; cada
 variable numérica candidata tiene una forma en `trends`, y solo `loan_age_months` puede ser `peak`; los límites de la
-escala maestra son crecientes y terminan en 1; las variables obligatorias están entre las candidatas.
+escala maestra son crecientes y terminan en 1; las variables obligatorias están entre las candidatas;
+`judicial_states` está contenida en `classified_states`.
 
 ## 11. Criterios de aceptación y tests
 
@@ -694,25 +743,33 @@ Un test por regla, **siempre con fixtures sintéticos** (CLAUDE.md). Los que tar
 ### 11.3 Variables derivadas (`test_pd_features.py`)
 
 Préstamo base: `orig_upb` = 200.000, `orig_ltv` = 80 (valor 250.000), primer pago 2005-03 (originación 2005-01,
-`q_orig` = 1T-2005, base = 4T-2004), zip3 publicado, `t` = 2008-03 (`ref` = 4T-2007).
+base = 1T-2005, sin desfase), zip3 publicado, `t` = 2008-03 (`ref` = 4T-2007).
 
 | ID | Caso | Esperado |
 |---|---|---|
-| H01 | HPI(4T-2004) = 100, HPI(4T-2007) = 80, `current_upb` = 190.000 | `ltv_indexed` = 95,0; `hpi_ratio` = 0,8; `hpi_level` = `zip3` |
+| H01 | HPI(1T-2005) = 100, HPI(4T-2007) = 80, `current_upb` = 190.000 | `ltv_indexed` = 95,0; `hpi_ratio` = 0,8; `hpi_level` = `zip3` |
 | H02 | Cambiar HPI(1T-2008) y posteriores | `ltv_indexed` no cambia (sin fuga) |
-| H03 | Primer pago 2005-01 (originación 2004-11) | Base = 3T-2004 |
+| H03 | Primer pago 2005-01 (originación 2004-11) | Base = 4T-2004 |
+| H03b | HPI(4T-2004) distinto de HPI(1T-2005) | El cociente usa 1T-2005: la base no lleva desfase |
 | H04 | zip3 sin índice en `ref(t)` | Se usa el estado en **los dos** trimestres; `hpi_level` = `state` |
 | H05 | zip3 `000` (nulo) | `state` |
-| H06 | Sin índice en ningún nivel | `ltv_indexed` nulo; `hpi_level` = `none` |
+| H06 | Sin índice en ningún nivel (también PR) | `ltv_indexed` nulo; `hpi_level` = `none` |
 | H07 | `orig_ltv` nulo | `ltv_indexed` nulo |
 | H08 | Snapshot en el mismo trimestre de originación | `hpi_ratio` = 1 |
+| H08b | Concedido en 1T-2008, `t` = 2008-06 | `hpi_ratio` = 1 (`ref` = 1T-2008 = base) |
+| H08c | Concedido en 1T-2008, `t` = 2008-09 | `hpi_ratio` = HPI(2T-2008) / HPI(1T-2008) |
+| H08d | `ref` anterior a la base, con índice solo en la base | `hpi_level` = `zip3`, `hpi_ratio` = 1 |
 | H09 | Semanas PMMS 6,0 y 6,2 en el mes de originación; tipo 6,6; plazo 360 | `sato` = 0,5 |
 | H10 | Plazo 180 | Usa la serie de 15 años |
-| H11 | `property_state` = OH, TX y nulo | `judicial_state` verdadero, falso y falso |
+| H11 | `property_state` = OH, TX, DC, PR, GU, VI y nulo | `judicial_state` verdadero, falso, falso, y nulo en los cuatro últimos |
+| H11b | PR añadido a `judicial_states` y a `classified_states` | Verdadero |
 | H12 | `in_forbearance` nulo, falso y verdadero | `in_forbearance_model` falso, falso y verdadero |
 | H13 | `num_borrowers` 1, 2 y 3 | `1`, `2+`, `2+` |
 | H14 | `delinquency_months` 0 y 1 | `segment` `current` y `delinquent` |
 | H15 | ELTV sintético igual a `ltv_indexed` + 15 en 2018 | Aviso del contraste; el proceso continúa |
+| H16 | Spearman con empates | Igual a la correlación de los rangos medios calculada a mano |
+| H17 | Año del contraste con < 10 préstamos | `<10` en `eltv_check.csv`; sin aviso |
+| H18 | `judicial_states_source: null` | Aviso con `AVISO` y `judicial_states` en la terminal y en `features_summary_{v}.md` |
 
 ### 11.4 Muestreo y particiones (`test_pd_sampling.py`)
 

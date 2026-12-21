@@ -1,0 +1,35 @@
+# Parámetros de la Fase 2 (docs/SPEC_fase2.md §10). Como en phase1.yaml, cada bloque se añade junto con el código
+# que lo lee: de momento, datos externos y variables derivadas (§2).
+inputs:
+  phase1_config: configs/phase1.yaml     # representative_from y rutas de la Fase 1
+  variant_for_training: main             # único valor admitido (decisión 51)
+
+# Descargas (§2.1). URL comprobadas en fhfa.gov el 2026-12-21. La clave de FRED NUNCA va aquí: solo el nombre de la
+# variable de entorno que la contiene.
+external:
+  hpi_zip3_url: "https://www.fhfa.gov/hpi/download/quarterly_datasets/hpi_at_3zip.xlsx"
+  hpi_state_url: "https://www.fhfa.gov/hpi/download/quarterly_datasets/hpi_at_state.csv"
+  fred_base_url: "https://api.stlouisfed.org/fred/series/observations"
+  fred_series: {term_30: MORTGAGE30US, term_15: MORTGAGE15US}
+  fred_api_key_env: FRED_API_KEY
+  short_term_max_months: 180             # plazos <= 180 meses usan el PMMS a 15 años (decisión 42)
+  timeout_seconds: 120
+
+features:
+  origination_lag_months: 2              # originación ≈ first_payment_date − 2 meses (§2.2)
+  hpi_publication_lag_quarters: 1        # solo en la fecha de referencia, no en la de originación (decisión 36)
+  # Práctica dominante de ejecución hipotecaria por estado (decisión 42). judicial_state es:
+  #   true  si el estado está en judicial_states;
+  #   false si la fuente lo clasifica (classified_states) pero no como judicial;
+  #   NULL  si la fuente no lo clasifica (PR, territorios) o el estado es nulo: desconocido, no "extrajudicial".
+  judicial_states: [CT, DE, FL, IA, IL, IN, KS, KY, LA, ME, ND, NE, NJ, NM, NY, OH, OK, PA, SC, SD, VT, WI]
+  # Jurisdicciones que clasifica la fuente: los 50 estados y DC (28 + DC statutory, 22 judiciales).
+  classified_states: [AK, AL, AR, AZ, CA, CO, CT, DC, DE, FL, GA, HI, IA, ID, IL, IN, KS, KY, LA, MA, MD, ME, MI,
+                      MN, MO, MS, MT, NC, ND, NE, NH, NJ, NM, NV, NY, OH, OK, OR, PA, RI, SC, SD, TN, TX, UT, VA,
+                      VT, WA, WI, WV, WY]
+  # Fuente de la lista. Si es null, pd.features avisa en la terminal y en el informe de que la lista no está contrastada.
+  judicial_states_source: >-
+    Cordell, L. y Lambie-Hanson, L. (2015), "A Cost-Benefit Analysis of Judicial Foreclosure Delay and a
+    Preliminary Look at New Mortgage Servicing Rules", Federal Reserve Bank of Philadelphia, Working Paper 15-14,
+    Figura 1 (p. 18) y p. 4
+  eltv_check: {from: "2017-06", min_spearman: 0.8, max_median_diff: 10, large_diff: 10}

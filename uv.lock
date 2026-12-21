@@ -410,13 +410,13 @@ source = { editable = "." }
 dependencies = [
     { name = "duckdb" },
     { name = "matplotlib" },
+    { name = "openpyxl" },
     { name = "polars" },
     { name = "pyyaml" },
 ]
 
 [package.dev-dependencies]
 dev = [
-    { name = "openpyxl" },
     { name = "pre-commit" },
     { name = "pytest" },
     { name = "ruff" },
@@ -426,13 +426,13 @@ dev = [
 requires-dist = [
     { name = "duckdb", specifier = ">=2.0.1" },
     { name = "matplotlib", specifier = ">=3.11.2" },
+    { name = "openpyxl", specifier = ">=3.1.5" },
     { name = "polars", specifier = ">=2.2.0" },
     { name = "pyyaml", specifier = ">=6.0.5" },
 ]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "openpyxl", specifier = ">=3.1.5" },
     { name = "pre-commit", specifier = ">=4.7.0" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "ruff", specifier = ">=0.17.8" },
