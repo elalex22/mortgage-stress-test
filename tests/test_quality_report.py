@@ -31,6 +31,10 @@ from mortgage_stress_test.data.quality_report import (
 
 REPO_CONFIG = Path(__file__).parents[1] / "configs" / "phase1.yaml"
 
+# Las dos preparaciones lentas (una ingesta sintética cada una). tests/conftest.py marca como slow todo test que las
+# use, también a través de `counts` y `report`.
+SLOW_FIXTURES = {"defects", "small"}
+
 
 def loans(vintage: int, count: int, path=None, start: int = 0, **kwargs):
     """`count` préstamos iguales, con datos desde 2025-11 salvo que se indique otra cosa."""
@@ -178,7 +182,6 @@ def test_status_uses_real_values_and_threshold_is_exclusive(small):
         assert (row["affected"], row["pct"], row["status"]) == (SMALL, SMALL, status)
 
 
-@pytest.mark.slow
 def test_no_loan_id_in_files_or_terminal(defects, tmp_path, capsys):
     args = ["--config", str(REPO_CONFIG), "--interim-dir", str(defects.interim)]
     assert main([*args, "--output-dir", str(tmp_path / "a")]) == 0

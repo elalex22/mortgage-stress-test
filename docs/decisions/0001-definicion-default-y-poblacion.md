@@ -43,6 +43,8 @@ original**; conviene hacerlo antes de citarlas en el informe de la Fase 5.
 | 26 | Ventanas temporales | En meses de calendario (`RANGE`), no en registros (`ROWS`) |
 | 27 | Cálculo de los meses desconocidos | Meses por resolver menos meses conocidos |
 | 28 | Fechas del embudo | Las que tienen candidatas |
+| 29 | `representative_from` | Primera fecha con ≥ 4 vintages de cuota ≥ 5 %: **2002-03** con los datos reales |
+| 30 | Embudo por año en el EDA | Desde los CSV publicados; lo oculto, como categoría propia |
 
 ## Qué cuenta como default
 
@@ -117,7 +119,7 @@ original**; conviene hacerlo antes de citarlas en el informe de la Fase 5.
 - Con huecos entre vintages, la tasa de default cambiaría por la composición de la cartera y el satélite podría
   confundirlo con un efecto macro.
 - La lista `dev` permite iterar rápido sin renunciar a los resultados completos.
-- Los primeros años solo tienen préstamos jóvenes. `representative_from` se fijará con el EDA.
+- Los primeros años solo tienen préstamos jóvenes. `representative_from` se fija con el EDA (decisión 29).
 
 ### 9. Variables: conjunto estándar
 **Descartado:** básico (sin historial de mora) o ampliado (ventanas de 3 y 6 meses).
@@ -273,6 +275,52 @@ Decisiones de implementación de `data/target.py`. No cambian la definición de 
 - `funnel_{v}.csv` tiene una fila por `snapshot_date` con al menos una candidata. Una fecha válida sin ningún préstamo
   vivo no aparece: no tiene nada que contar.
 - El calendario empieza en el primer periodo de los vintages cargados, así que en la práctica coinciden.
+
+## EDA (2026-12-21)
+
+Decisiones de `data/eda.py` (SPEC §8). El EDA no cambia el target: decide cómo leerlo.
+
+### 29. `representative_from`: primera fecha con al menos 4 vintages que pesan un 5 % o más
+**Descartado:** una fecha elegida a ojo; o una regla de madurez (≥ 25 % de la cartera con más de 36 meses).
+- SPEC §2.1 dice "cuando ya haya varios vintages anteriores cargados". La regla lo traduce a algo medible sobre la
+  **cartera viva** (interim: registro en `t` y sin baja), no sobre las filas de la tabla, que ya han pasado los filtros.
+- **Por qué 4 y 5 %:** con menos de 4 vintages con peso, la tasa de una fecha es la de una o dos cohortes muy
+  jóvenes, que casi no impagan. Un 5 % evita que cuenten vintages residuales; con 27 vintages, un reparto uniforme
+  daría un 3,7 % a cada uno, así que el umbral exige un peso real.
+- **Por qué no la regla de madurez:** las olas de refinanciación (2001-2003, 2012, 2020-2021) rejuvenecen la cartera
+  de golpe. Una regla de antigüedad podría no cumplirse hasta muy tarde o dejar de cumplirse después, y
+  `representative_from` es un corte único.
+- La regla es una constante del EDA (`MIN_VINTAGES`, `MIN_SHARE`) y no un parámetro: describe cómo se mira la tabla.
+  El valor que resulta sí va a `configs/phase1.yaml`, porque lo usarán las fases siguientes.
+- **Proceso en dos pasos:** el script sugiere el valor; se fija en configs/ tras revisar la figura d con los datos
+  reales.
+- **Valor fijado: `2002-03`** (EDA del 2026-12-21, vintages 1999-2025, `reports/eda/portfolio_composition.csv`):
+
+  | Snapshot | Préstamos vivos | Vintages | Vintages ≥ 5 % | Cuota máx. (%) | Antigüedad media (meses) |
+  |---|---|---|---|---|---|
+  | 2001-09 | 106.328 | 3 | 3 | 37,51 | 15,4 |
+  | 2001-12 | 106.015 | 4 | 3 | 39,43 | 16,5 |
+  | **2002-03** | **111.180** | **4** | **4** | **41,40** | **17,1** |
+  | 2002-06 | 118.053 | 4 | 4 | 38,29 | 18,1 |
+
+  En 2001-12 ya aparece un cuarto vintage, pero aún pesa menos del 5 %; en 2002-03 lo supera. **Estable:** desde
+  entonces la regla se cumple en todas las fechas hasta 2025-06: 4 vintages con peso durante 2002 y nunca menos de 5
+  desde 2003-03 (mínimos en 2013-12 y 2024-09 a 2025-03). El corte único no depende de una fecha frontera.
+- **Qué implica:** quedan fuera de la interpretación las 12 fechas de 1999-2001, con una cartera de 1 a 3 cohortes
+  con peso, muy jóvenes (antigüedad media de 1 a 16,5 meses). La crisis de 2008-2009 y la COVID quedan dentro.
+- **Límite conocido:** 4 vintages en 2002 no son una cartera madura (la cuota máxima sigue en el 41 %). La regla
+  quita lo claramente no representativo; la Fase 2 decidirá si además pondera o recorta por antigüedad.
+- **Coste:** las filas anteriores siguen en la tabla (SPEC §2.1). Excluirlas del entrenamiento es una decisión de la
+  Fase 2.
+
+### 30. Embudo por año desde los CSV publicados
+**Descartado:** repetir la clasificación del target en el EDA, o añadir otra salida al target.
+- Los CSV del embudo están enmascarados, pero cada fecha publica sus candidatas: `candidatas − celdas visibles` es
+  exactamente lo oculto. Se acumula en una categoría *ocultas* y no se descubre nada que no se pueda calcular con
+  el CSV.
+- Al sumar fechas, un préstamo puede aparecer en varias (hasta 4 por año con snapshots trimestrales). Para volver a
+  proteger cada celda anual se usa la cota inferior de préstamos, `filas / fechas`: es la suposición prudente.
+- Evita repetir la parte más lenta del proceso y no cambia las salidas del target (SPEC §4.6).
 
 ## Detalles fijados al redactar
 

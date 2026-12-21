@@ -814,7 +814,7 @@ def write_report(report: QualityReport, output_dir: Path) -> None:
     )
 
 
-def _format(value: Any, header: str) -> str:
+def format_cell(value: Any, header: str) -> str:
     if value is None:
         return "-"
     if value == COMPLEMENTARY:
@@ -833,13 +833,13 @@ def _format(value: Any, header: str) -> str:
     return str(value)
 
 
-def _markdown_table(table: Table, titles: Mapping[str, str] | None = None) -> list[str]:
+def markdown_table(table: Table, titles: Mapping[str, str] | None = None) -> list[str]:
     if not table.rows:
         return ["Sin datos.", ""]
     names = [(titles or {}).get(name, name) for name in table.header]
     lines = ["| " + " | ".join(names) + " |", "|" + "---|" * len(names)]
     for row in table.rows:
-        cells = (_format(v, h) for v, h in zip(row, table.header, strict=True))
+        cells = (format_cell(v, h) for v, h in zip(row, table.header, strict=True))
         lines.append("| " + " | ".join(cells) + " |")
     return [*lines, ""]
 
@@ -930,7 +930,7 @@ def _markdown(
             "",
             f"{text} {link}",
             "",
-            *_markdown_table(tables[name], titles),
+            *markdown_table(tables[name], titles),
         ]
 
     lines = [
@@ -951,7 +951,7 @@ def _markdown(
         "",
         "## Controles W2-W10",
         "",
-        *_markdown_table(
+        *markdown_table(
             Table(
                 ("Control", "Qué mide", "Estado", "Ámbitos con aviso", "Avisa si"),
                 summary,
@@ -961,7 +961,7 @@ def _markdown(
         "",
         "### Detalle de los avisos",
         "",
-        *_markdown_table(Table(controls.header, warnings), titles),
+        *markdown_table(Table(controls.header, warnings), titles),
         "## Cobertura",
         "",
         "Porcentaje informado **sobre lo aplicable**, es decir, sin contar los nulos estructurales: los que faltan por",
@@ -970,7 +970,7 @@ def _markdown(
         "",
         "### Originación, por vintage",
         "",
-        *_markdown_table(
+        *markdown_table(
             _coverage_summary(tables["coverage_origination"], ORIGINATION_FIELDS)
         ),
         '`first_time_homebuyer` y `msa` usan el mismo valor para "no aplicable" y "no disponible". No se pueden',
@@ -980,7 +980,7 @@ def _markdown(
         "",
         "### Rendimiento, por año natural",
         "",
-        *_markdown_table(_coverage_summary(tables["coverage_performance"], fields)),
+        *markdown_table(_coverage_summary(tables["coverage_performance"], fields)),
         "Datos: [coverage_performance.csv](coverage_performance.csv).",
         "",
         *section(

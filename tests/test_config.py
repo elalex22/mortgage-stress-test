@@ -37,7 +37,8 @@ def test_repository_target_config():
     """Los valores por defecto de SPEC §6. Los ZBC llegan como texto: '02', no 2."""
     target = load_config(CONFIG).target
     assert (target.snapshot_frequency, target.horizon_months) == ("quarterly", 12)
-    assert target.representative_from is None
+    # Fijado con el EDA de los datos reales (decisión 29): primera fecha con 4 vintages de cuota >= 5 %.
+    assert target.representative_from == date(2002, 3, 1)
     assert target.dpd_threshold == 3
     assert target.default_zbc == ("02", "03", "09", "15")
     assert target.ambiguous_exit_zbc == ("16", "96")

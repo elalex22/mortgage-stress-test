@@ -18,7 +18,7 @@ para saber si el préstamo hace default.
 1. Ingesta de texto a Parquet tipado.
 2. Controles de calidad, con un informe agregado.
 3. Tabla de modelización, en las variantes `main` y `strict`.
-4. EDA agregado y README.
+4. EDA agregado (§8), README y CI.
 
 **Fuera de la Fase 1:**
 
@@ -49,8 +49,10 @@ para saber si el préstamo hace default.
   ponderar después.
 - **Las primeras fechas no son representativas.** En 1999-2001 solo hay préstamos muy jóvenes, que casi no
   impagan. Los snapshots se consideran representativos a partir de `representative_from`, cuando ya haya
-  varios vintages anteriores cargados. Su valor queda **pendiente del EDA**. Las filas anteriores se calculan
-  igualmente, pero no se interpretan como tasa de la cartera.
+  varios vintages anteriores cargados: en concreto, la **primera fecha con al menos 4 vintages que pesan un 5 % o
+  más de la cartera viva** (§8.3). El EDA sugiere el valor y se fija en configs/ tras revisar la figura d. Con los
+  datos reales es **2002-03**: 4 vintages con peso, 111.180 préstamos vivos y 17 meses de antigüedad media
+  (decisión 29). Las filas anteriores se calculan igualmente, pero no se interpretan como tasa de la cartera.
 
 ### 2.2 Capas
 
@@ -459,7 +461,7 @@ data:
 snapshots:
   snapshot_frequency: quarterly    # quarterly | monthly
   horizon_months: 12
-  representative_from: null        # pendiente del EDA
+  representative_from: "2002-03"   # sugerido por el EDA (§8.3) y fijado tras revisar la figura d
 
 default:
   dpd_threshold: 3                 # meses de mora (90+ días)
@@ -658,7 +660,24 @@ solo pueden cambiar R2 y R3.
 | G05 | Dos ejecuciones con la misma configuración producen la misma tabla |
 | G06 | Ningún `loan_id` en `reports/target/` ni en la terminal |
 
-### 7.10 La Fase 1 está terminada cuando
+### 7.10 EDA (`tests/test_eda.py`)
+
+Entradas sintéticas mínimas: Parquet de processed e interim con solo las columnas que lee el EDA.
+
+| ID | Caso | Esperado |
+|---|---|---|
+| E01 | 60 filas por fecha; en 2020, 30 defaults en main y 40 en strict | Tasas 50 % y 66,7 %, por fecha y variante |
+| E02 | 5 defaults de 100; 95 de 100; 5 filas; 40 defaults de 4 préstamos | Tasa oculta (`<10`) y `NaN` en la figura; se cuentan préstamos, no filas |
+| E03 | DTI nulo con Relief Refinance `Y`, `N` y vacío | `Nulo estructural (Relief Refinance)`, `Nulo`, `Nulo` |
+| E04 | FICO 619/620/780, LTV 80/81/96, DTI 43/44 | Tramo correcto en cada borde |
+| E05 | `loan_age_months` 12 y 13 | Años de antigüedad 0 y 1 |
+| E06 | 3 vintages ≥ 5 %; 4; uno de 4,9 % | Sin fecha; la primera con 4; el de 4,9 % no cuenta |
+| E07 | Embudo con celdas `<10` y `*` | *Ocultas* = candidatas − visibles; la celda anual se protege con `filas / fechas` préstamos |
+| E08 | Diferencia main − strict por estado | −50 pp en TX 2020; oculta si alguna de las dos tasas lo está |
+| E09 | Ejecución completa, dos veces | 7 PNG, las tablas CSV y `eda_report.md`; ningún `loan_id`; ficheros idénticos |
+| E10 | Falta la tabla de una variante | Código 2 y nada escrito |
+
+### 7.11 La Fase 1 está terminada cuando
 
 1. Pasan todos los tests anteriores y `ruff` no da errores.
 2. La ingesta completa de `vintages_full` termina sin errores Q1-Q9.
@@ -667,3 +686,57 @@ solo pueden cambiar R2 y R3.
    tasa de default trimestral de ambas variantes.
 5. Los umbrales de los avisos se han revisado con los datos reales.
 6. El repositorio no contiene ningún dato de Freddie Mac.
+7. Existe un workflow de CI que ejecuta la suite completa y `ruff` en cada push.
+
+## 8. EDA
+
+`uv run python -m mortgage_stress_test.data.eda` lee las tablas de las dos variantes (`data/processed`), la capa
+interim (solo para la composición de la cartera) y `reports/target/funnel_{v}.csv`, y escribe en `reports/eda/`
+figuras PNG, sus tablas CSV y `eda_report.md`. Opciones: `--config`, `--interim-dir`, `--processed-dir`,
+`--target-report-dir`, `--output-dir` y `--state-years` (por defecto 2017 y 2020). Devuelve 0 si escribe el informe y
+2 si falta una entrada. Solo lee datos: nunca modifica configs/.
+
+### 8.1 Figuras
+
+| Fig. | Fichero | Contenido | Fuente |
+|---|---|---|---|
+| a | `default_rate_by_snapshot.png` | Tasa de `default_12m` por `snapshot_date`, main y strict | processed |
+| b | `prepaid_rate_by_snapshot.png` | Tasa de `prepaid_12m` por `snapshot_date` | processed |
+| c | `seasoning_curves.png` | Tasa por año de antigüedad, `(loan_age_months − 1) // 12`, en 5 grupos de vintage | processed, main |
+| d | `portfolio_composition.png` | Cuota de cada grupo de vintage en la cartera viva y nº de vintages ≥ 5 % | interim |
+| e | `default_rate_by_bucket.png` | Tasa por tramos de FICO, LTV y DTI; nulos aparte | processed, main |
+| f | `main_minus_strict_by_state.png` | main − strict en puntos, por estado, snapshots de los años pedidos | processed |
+| g | `exclusion_funnel_by_year.png` | % de candidatas excluidas por motivo y año | embudos publicados |
+
+- **Cartera viva** (figura d): préstamos con registro en `t` y sin código de baja en ese mes, en cada fecha válida.
+- **Tramos** (figura e): FICO < 620, 620-659, 660-699, 700-739, 740-779, ≥ 780; LTV ≤ 60, 61-70, 71-80, 81-90,
+  91-95, > 95; DTI ≤ 20, 21-30, 31-36, 37-43, 44-50, > 50. El DTI nulo con `is_relief_refinance` verdadero es la
+  categoría `Nulo estructural (Relief Refinance)` (§2.6); los demás nulos, `Nulo`.
+- Si `representative_from` está fijado, las figuras c y e solo usan snapshots desde esa fecha; a y b la sombrean.
+- El informe incluye además la tasa anual de ambas variantes y el **efecto de la exención** por año: filas que solo
+  están en main y su tasa de default, filas comunes con default solo en strict, filas solo en strict y filas en
+  forbearance en `t` con su tasa.
+- **Filas solo en strict.** Por P1-P6 son 0 (§4.5), pero R2 y R3 se evalúan en la ventana y pueden diferir: con mora 3
+  bajo plan `F` y después ZBC 96, `strict` marca default (R1 gana a R2) y `main` excluye la fila por `ambiguous_exit`.
+  Con los datos reales son unas pocas por año desde 2019 (máximo 21 en 2020); el embudo lo confirma, porque
+  `ambiguous_exit` es mayor en `main` que en `strict` desde 2018.
+
+### 8.2 Protección de los datos
+
+- Toda celda pasa por `disclosure` (§5.3). Una tasa se publica junto con sus filas y sus eventos: eventos y no eventos
+  se protegen como una fila con `mask_row`, y si alguno queda oculto la tasa también.
+- Detrás de cada recuento se cuentan **préstamos distintos**, no filas: un préstamo aparece en varios snapshots.
+- **Una figura nunca muestra lo que su CSV oculta:** un valor oculto es un hueco en la línea, una barra marcada
+  "oculto" o un segmento sin dibujar.
+- Embudo por año (decisión 30): por fecha, lo oculto es `candidatas − celdas visibles`; cada celda anual se protege
+  suponiendo `filas / fechas` préstamos, la cota inferior.
+- Ni los ficheros ni la terminal contienen `loan_id`. Dos ejecuciones con las mismas entradas dan ficheros idénticos.
+
+### 8.3 Regla de `representative_from`
+
+El EDA sugiere la **primera fecha válida en la que al menos 4 vintages (`MIN_VINTAGES`) pesan un 5 % o más
+(`MIN_SHARE`) de la cartera viva** (decisión 29). Son constantes del EDA, no parámetros. El valor sugerido se
+revisa con la figura d y se copia a `snapshots.representative_from` en configs/.
+
+**Valor fijado: `2002-03`** (EDA del 2026-12-21, vintages 1999-2025). Desde esa fecha la regla se cumple en todas
+las fechas hasta el fin de datos: el número de vintages con un 5 % o más nunca baja de 4.

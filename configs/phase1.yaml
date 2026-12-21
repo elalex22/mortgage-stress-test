@@ -9,7 +9,7 @@ data:
 snapshots:
   snapshot_frequency: quarterly    # quarterly | monthly
   horizon_months: 12               # único valor admitido: el target se llama default_12m
-  representative_from: null        # "YYYY-MM"; pendiente del EDA
+  representative_from: "2002-03"   # decisión 29: sugerido por el EDA y fijado tras revisar la figura d
 
 # Evento de default y resultado de la ventana (SPEC §4.1 y §4.4). Los ZBC van entre comillas: sin ellas, YAML lee
 # 02 como el número 2.
