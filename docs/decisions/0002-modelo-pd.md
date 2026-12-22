@@ -801,8 +801,8 @@ Decidido con el usuario el 2026-12-22, tras ver el informe de `dev` y **antes de
 - **Qué se hará:** controlar la **composición por antigüedad** en el satélite de la Fase 3, con un planteamiento
   edad-periodo-cohorte (SPEC_fase2 §12). Así, el cambio de O/E por una cartera que madura no se atribuye a la macro.
 - **Límites:**
-  - Las cifras son de la scorecard de `dev`, que tiene seis variables y no las cuatro de la definitiva. Hay que confirmar el
-    patrón con el `calibration_by_age.csv` de `full`.
+  - Las cifras son de la scorecard de `dev`, que tiene seis variables y no las cuatro de la definitiva. **Confirmado después con
+    `full`** (0,57 en el train y 0,61 en el test in-time, año 0): "Lectura de la validación en modo completo".
   - Edad, periodo y cosecha van juntos: parte del 0,55 puede venir de qué años y cosechas aportan préstamos jóvenes. Es un
     indicio de seasoning, no su medida.
 - **Coste:** hasta la Fase 3, la PD de un préstamo al corriente no es fiable **por edad**. Le sobra a una cartera recién
@@ -814,6 +814,109 @@ Decidido con el usuario el 2026-12-22, tras ver el informe de `dev` y **antes de
   hubiera cambiado.
 - **El veredicto oculta el O/E de los grados con celdas pequeñas** y publica solo si cumplen: con las filas y la PD media, el
   O/E permitiría despejar los defaults ocultos.
+
+## Lectura de la validación en modo completo (2026-12-22)
+
+**Veredicto: RECHAZADO (A2 y A3); A1 cumple.** Se ejecutó una vez, con el modelo publicado. Esta sección interpreta el
+resultado; **no cambia el veredicto, la ventana del OOT ni ningún umbral**. Cifras de `reports/pd_model/` (`metrics.csv`,
+`verdict.csv`, `csi.csv`, `overlay.csv`, `calibration_by_age.csv`, `strict_vs_main.csv`).
+
+### A1 cumple con claridad: no hay sobreajuste
+
+- Las 34 comprobaciones salen bien. En `current`, el Gini es del 61,6 % en el test in-time y del 62,1 % en el train; en
+  `delinquent`, 45,0 % y 43,3 %. El O/E es 1,01 y 0,98, y el PSI, prácticamente 0.
+- **Qué demuestra:** el modelo vale igual para préstamos que no vio. Lo que falla después no es memorización, es la época.
+- **Qué no demuestra:** el test in-time comparte los años 2002-2018 con el train. No dice nada sobre el futuro; para eso está
+  el OOT.
+
+### A3 falla de forma robusta: `current` ordena peor en años tranquilos
+
+| Gini de `current` (%) | Valor |
+|---|---|
+| Test in-time | 61,6 [60,7, 62,6] |
+| OOT normal | 52,4 [51,0, 53,8] |
+| OOT, por año: 2021 / 2022 / 2023 / 2024 / 2025 | 41,1 / 46,6 / 53,2 / 54,2 / 55,9 |
+| CV, 2013-2018 | entre 44,5 y 51,7 |
+
+- **No depende de la cola de la moratoria:** 2023-2025 tampoco llega. El extremo superior del intervalo de 2025, el mejor año,
+  es 58,2 %. (El dato de 2021 incluye 2021-03, que es de la moratoria.)
+- **Encaja con los años tranquilos de la CV,** e incluso los mejora algo. Es coherente con la interpretación ya registrada:
+  en periodos benignos pesan más los impagos **idiosincráticos**, que las características del préstamo no anticipan.
+- **Por qué el test in-time sí llega:** mezcla crisis y calma, y ordenar entre años distintos es más fácil que dentro de uno.
+- **Qué lo dirime:** el LightGBM, con el plan de la decisión 64, escrito antes de ver esto. **Límite:** separa si falta forma
+  del modelo o información. No prueba que los impagos sean idiosincráticos: una cartera más homogénea, por la concesión más
+  estricta desde 2008, daría el mismo resultado.
+
+### A2 falla por el PSI de `delinquent`, sobre todo por 2021-2022
+
+| `delinquent` | 2021 (*) | 2022 | 2023 | 2024 | 2025 | OOT normal |
+|---|---|---|---|---|---|---|
+| PSI | 1,507 | 0,611 | 0,249 | 0,118 | 0,083 | 0,356 |
+| PD media (%) | 50,4 | 35,7 | 31,3 | 29,9 | 30,1 | 35,9 |
+| Gini (%) | 18,0 | 33,4 | 46,7 | 45,8 | 43,6 | 35,7 |
+
+(*) Año natural completo: incluye 2021-03, que pertenece al OOT moratoria. El OOT normal empieza en 2021-06.
+
+- **Lectura:** el PSI baja cada año, y desde 2023 ninguno es rojo (2023 se queda justo en el límite). El Gini vuelve al nivel
+  del train. 2021 (desde junio) y 2022 suman el 44 % de las filas en mora del OOT normal. Coincide con la cola de las
+  moratorias.
+- **Hipótesis, NO comprobada:** el PSI rojo viene de préstamos que pasaron por una ayuda. Con ella pueden acumular meses de
+  mora sin contar como default en `main`, y eso los lleva a grados peores.
+  - **A favor:** en 2021 la PD media es más alta que en el train (50,4 % frente al 32,6 %), que es la dirección esperada. En
+    2021-06, la PD media de toda la cartera es del 1,63 % en `main` y del 0,58 % en `strict`, que excluye esos préstamos.
+  - **En contra de la versión simple:** el forbearance activo no basta en 2022. Toda la cartera tiene ese año 2.768 filas en
+    forbearance (`reports/eda/forbearance_effect.csv`) y hay 11.426 en mora: **como mucho** un 24 %. Para que la hipótesis se
+    sostenga tienen que pesar también los préstamos que **ya salieron** de la ayuda.
+  - **Explicación rival:** la variable con más CSI en el OOT normal es `ltv_indexed` (0,759), por delante de `orig_dti` (0,390)
+    y `delinquency_months` (0,180). La subida de los precios de la vivienda también movió la distribución, en sentido
+    contrario: hacia grados mejores.
+- **Consulta:** `scripts/forbearance_in_delinquent_oot.py` (agregada y con supresión). Da, por año del OOT normal, el
+  porcentaje en ayuda, eximido antes o resto, y cuántos tienen 2 o más meses de mora (19,0 % en el train).
+- **Cómo se leerá, fijado antes de ejecutarla:**
+  - *la apoya:* ayuda y eximidos pesan mucho en 2021-2022 y bajan a la vez que el PSI; la mora de 2+ meses se concentra en
+    ellos, y el resto se parece al train;
+  - *la debilita:* pesan poco, o el resto también se aleja del train en 2021-2022.
+- **En los dos casos el veredicto es el mismo.** Una causa conocida explica el fallo, no lo borra: el modelo se encontró con
+  una cartera que no sabe tratar.
+
+### Overlay: el forbearance actúa en sentidos opuestos
+
+| O/E del OOT moratoria | En forbearance | Sin forbearance |
+|---|---|---|
+| `current` | 1,77 (88 defaults) | 0,39 |
+| `delinquent` | 0,14 (2.805 defaults) | 0,42 |
+
+- **En `delinquent` protege:** la mora está pactada y el mes no cuenta como default. La PD, que solo ve la mora, sobra.
+- **En `current` avisa:** pedir ayuda estando al corriente indica dificultades que FICO, DTI y LTV no recogen. Son solo 88
+  defaults en 6.903 filas, así que el 1,77 es una cifra imprecisa.
+- **Un overlay único se equivocaría:** el del total (0,15) es casi todo `delinquent` y bajaría la PD de los que están al
+  corriente, justo al revés. Tiene que ir por segmento.
+- **El 0,39-0,42 sin forbearance es el efecto del periodo,** parecido en los dos segmentos. No es solo macro: incluye a los
+  préstamos que entraron en una ayuda **después** del snapshot, cuya mora tampoco cuenta como default en `main`.
+- **Para la Fase 3, no contar el periodo dos veces:** el O/E en forbearance ya lo lleva dentro. Lo propio del forbearance es
+  el cociente entre las dos columnas: 4,5 en `current` y 0,34 en `delinquent`.
+
+### El seasoning se confirma con el modelo definitivo
+
+| O/E de `current` por año de antigüedad | 0 | 1 | 2-9 | 10+ |
+|---|---|---|---|---|
+| Train | 0,57 | 0,94 | 1,14-1,30 | 1,54 |
+| Test in-time | 0,61 | 0,97 | 1,16-1,34 | 1,35 |
+| OOT normal | 0,50 | 0,71 | 0,71-0,93 | 1,10 |
+
+- **Confirmado:** el patrón de `dev` aparece con las cuatro variables definitivas y en préstamos no vistos. La decisión 67
+  sigue igual: se trata en el satélite.
+- **En el OOT normal todo el nivel es más bajo** (O/E total de 0,71), y la subida con la edad llega más tarde: los años 1 a 3
+  están en 0,71-0,74. Son cosechas de 2017 a 2024, así que edad, periodo y cosecha vuelven a estar mezclados.
+- **En `delinquent` es casi plano en el desarrollo** (0,88-1,09 en el train), pero no en el OOT normal: baja de 0,76 en el año 0
+  a cerca de 0,60 desde el 3. La Fase 3 no debe dar por hecho que este segmento no necesita control.
+
+### Qué queda pendiente
+
+1. Ejecutar la consulta de 2021-2022 y anotar el resultado aquí.
+2. El LightGBM, con el plan de la decisión 64.
+3. Con los dos resultados, una **decisión nueva** sobre qué hacer con el modelo rechazado antes de cerrar la fase
+   (SPEC_fase2 §11.10).
 
 ## Detalles fijados al redactar
 

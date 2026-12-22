@@ -540,6 +540,8 @@ desarrollo acaba en 2018 y el forbearance masivo es de 2020 (§9). La scorecard 
 mora como a cualquier otro: en el segmento en mora la tasa media del desarrollo es del 32 %, mientras que solo un 7 % de
 los préstamos en la moratoria de la COVID acabó en default (40.932 filas y 2.893 defaults en el OOT). Se espera que
 sobreestime la PD de los que están en mora. El efecto de la moratoria lo recoge este overlay, no el modelo.
+**Resultado:** así es en mora (O/E 0,14), pero al corriente ocurre lo contrario (1,77): el overlay solo tiene sentido por
+segmento (decisión 0002, "Lectura de la validación en modo completo").
 
 - **Cálculo:** `overlay = Σ defaults observados / Σ PD` de las filas con `in_forbearance = true` en el OOT
   moratoria, por segmento. Se informa también el O/E de las filas sin forbearance del mismo periodo, para separar el
@@ -728,8 +730,10 @@ Las mismas reglas que la Fase 1 (SPEC §5.3 y §8.2):
   del error muestral. La columna de folds en que mejora cada variable ayuda a juzgarlo.
 - **Sin antigüedad:** ninguna scorecard incluye `loan_age_months`. El envejecimiento solo actúa a través de `ltv_indexed`, y
   el seasoning que quede va al O/E (§12; decisión 0002, "Lectura de los resultados en modo completo"). **Sesga el nivel
-  por edad:** en `current`, el O/E del train es 0,55 en el año 0, 0,96 en el 1 y 1,15-1,35 desde el 2 (`dev`, por confirmar
-  con `full`); en `delinquent` es plano. La scorecard no se modifica; se trata en la Fase 3 (decisión 67).
+  por edad:** en `current`, el O/E del train es 0,57 en el año 0, 0,94 en el 1 y 1,14-1,54 desde el 2, y el test in-time lo
+  repite; en `delinquent` es casi plano. La scorecard no se modifica; se trata en la Fase 3 (decisión 67).
+- **Scorecards rechazadas (A2 y A3):** en el OOT normal, el Gini de `current` es del 52,4 % y el PSI de `delinquent`, 0,356.
+  A1 cumple. Interpretación y pendientes: decisión 0002, "Lectura de la validación en modo completo".
 - **Gini decreciente:** en `current` baja del 62,6 % (fold de 2006) al 44,5 % (2018). La causa es una interpretación, no un
   resultado comprobado (misma sección de la 0002).
 - **Historial de git:** los CSV de binning anteriores a la decisión 63 permitirían despejar cinco celdas pequeñas si el
