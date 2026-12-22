@@ -109,3 +109,14 @@ scorecard_points: {base_points: 600, base_odds: 50, pdo: 20}
 # Escala maestra (§6.2, decisión 49): límite superior de PD de cada grado, fijo para que no cambie entre ejecuciones.
 # Los intervalos son (límite anterior, límite].
 master_scale_upper_pd: [0.0005, 0.001, 0.002, 0.004, 0.008, 0.016, 0.032, 0.064, 0.128, 0.256, 0.512, 1.0]
+
+# Validación (§7; decisiones 50 y 64-66). Verde hasta `green`, ámbar hasta `amber` y rojo por encima.
+# min_gini_current se fijó antes de ver resultados: no se baja (decisión 64).
+validation:
+  gini_drop_pp: {green: 5, amber: 10}    # caída frente al train, en puntos
+  oe_abs_dev: {green: 0.20, amber: 0.50} # |O/E - 1|
+  psi: {green: 0.10, amber: 0.25}
+  min_gini_current: 0.60                 # A3: test in-time y OOT normal, no la CV
+  min_defaults_per_grade: 30             # con menos, observados y esperados, el grado no lleva color
+  challenger_gap_pp: 5
+  bootstrap: {replicates: 1000, seed: 42} # préstamos remuestreados para el error estándar del Gini

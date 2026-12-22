@@ -22,10 +22,12 @@ un error. Un p-valor > 0,05 es un hallazgo y la variable se queda (decisión 62)
 Cada tramo recibe `−factor · (βj · WoEj + β0/k) + offset/k`, con k variables; la suma es exactamente el score.
 """
 
+import json
 import math
 import warnings
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
+from pathlib import Path
 
 import numpy as np
 import polars as pl
@@ -34,7 +36,13 @@ import statsmodels.api as sm
 from statsmodels.tools.sm_exceptions import ConvergenceWarning
 
 from mortgage_stress_test.data.disclosure import Cell, mask
-from mortgage_stress_test.pd.binning import LOAN, TARGET, SegmentBinning
+from mortgage_stress_test.pd.binning import (
+    LOAN,
+    TARGET,
+    Bin,
+    SegmentBinning,
+    VariableBinning,
+)
 from mortgage_stress_test.pd.config import Phase2Config, PointsConfig
 from mortgage_stress_test.pd.filters import vif
 
@@ -283,3 +291,71 @@ def scorecard_dict(
             for i, limit in enumerate(card.master_scale, start=1)
         ],
     }
+
+
+def _read_coefficient(name: str, block: Mapping, vif_value: float | None = None):
+    low, high = block["ci95"]
+    return Coefficient(
+        name=name,
+        coefficient=float(block["coefficient"]),
+        std_error=block["std_error_clustered"],
+        std_error_naive=block["std_error_naive"],
+        z=block["z"],
+        p_value=block["p_value"],
+        ci_low=low,
+        ci_high=high,
+        vif=vif_value,
+    )
+
+
+def _read_variable(block: Mapping) -> VariableBinning:
+    if any(b["hidden"] or b["woe"] is None for b in block["bins"]):
+        raise ValueError(
+            f"{block['name']} tiene tramos ocultos: usa la scorecard completa de models/"
+        )
+    return VariableBinning(
+        name=block["name"],
+        kind=block["kind"],
+        trend=block["trend"],
+        # El JSON no lleva recuentos por tramo (están en binning_{segment}.csv) y para puntuar no hacen falta.
+        bins=tuple(
+            Bin(b["label"], b["kind"], 0, 0, 0, float(b["woe"]), 0.0)
+            for b in block["bins"]
+        ),
+        splits=tuple(block["splits"]),
+        groups=tuple(tuple(g) for g in block["groups"]),
+        neutral_flag=block["neutral_flag"],
+        missing_in=block["missing_in"],
+    )
+
+
+def read_scorecard(path: Path) -> tuple[Scorecard, str]:
+    """Scorecard guardada por `scorecard_dict` sin tramos ocultos (la de `models/`) y el modo con el que se ajustó. Da la
+    misma PD que la original (a 1e-9: los números se guardan con `JSON_DECIMALS` decimales)."""
+    try:
+        content = json.loads(path.read_text(encoding="utf-8"))
+        blocks = content["variables"]
+        points = content["points"]
+        card = Scorecard(
+            segment=content["segment"],
+            intercept=_read_coefficient("intercept", content["intercept"]),
+            coefficients=tuple(
+                _read_coefficient(b["name"], b, b["vif"]) for b in blocks
+            ),
+            binning=SegmentBinning(
+                content["segment"],
+                0,
+                0,
+                0,
+                {b["name"]: _read_variable(b) for b in blocks},
+            ),
+            points=PointsConfig(
+                points["base_points"], points["base_odds"], points["pdo"]
+            ),
+            master_scale=tuple(g["pd_upper"] for g in content["master_scale"]),
+        )
+        return card, content["mode"]
+    except (ValueError, KeyError, TypeError) as error:
+        raise ScorecardError(
+            f"{path.name} no es una scorecard completa ({type(error).__name__}: {error})"
+        ) from None

@@ -1,7 +1,6 @@
 """Configuración de la Fase 2 (docs/SPEC_fase2.md §10 y §11.1).
 
-Existen los bloques `inputs`, `external`, `features`, `sampling`, `periods`, `binning`, `selection`,
-`scorecard_points` y `master_scale_upper_pd`; los demás se añadirán con el código que los lea.
+Existen todos los bloques salvo `challenger`, que llegará con el código que lo lea.
 """
 
 from pathlib import Path
@@ -335,4 +334,36 @@ def test_max_variables_must_fit_the_forced_ones(tmp_path):
 def test_scorecard_points_are_positive(tmp_path, key):
     path = write(tmp_path, lambda c: c["scorecard_points"].update({key: 0}))
     with pytest.raises(ConfigError, match=f"scorecard_points.{key}"):
+        load_phase2_config(path)
+
+
+# --- Validación (§7; decisiones 50 y 64-66) -------------------------------------------------------------------------
+
+
+def test_real_validation_block():
+    v = load_phase2_config(REAL).validation
+    assert (v.gini_drop_pp.green, v.gini_drop_pp.amber) == (5, 10)
+    assert (v.oe_abs_dev.green, v.oe_abs_dev.amber) == (0.2, 0.5)
+    assert (v.psi.green, v.psi.amber) == (0.1, 0.25)
+    assert v.min_gini_current == 0.6  # decisión 64: no se baja
+    assert (v.min_defaults_per_grade, v.challenger_gap_pp) == (30, 5)
+    assert (v.bootstrap_replicates, v.bootstrap_seed) == (1000, 42)
+
+
+@pytest.mark.parametrize(
+    ("change", "key"),
+    [
+        ({"psi": {"green": 0.3, "amber": 0.25}}, "validation.psi"),
+        ({"psi": {"green": 0.1}}, "amber"),
+        ({"min_gini_current": 0}, "min_gini_current"),
+        ({"min_gini_current": 60}, "min_gini_current"),
+        ({"min_defaults_per_grade": 0}, "min_defaults_per_grade"),
+        ({"bootstrap": {"replicates": 99, "seed": 42}}, "replicates"),
+        ({"bootstrap": {"replicates": 1000, "seed": -1}}, "seed"),
+        ({"umbral": 1}, "umbral"),
+    ],
+)
+def test_c09_validation_block_is_checked(tmp_path, change, key):
+    path = write(tmp_path, lambda c: c["validation"].update(change))
+    with pytest.raises(ConfigError, match=key):
         load_phase2_config(path)

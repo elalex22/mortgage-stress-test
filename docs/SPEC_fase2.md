@@ -1,7 +1,7 @@
 # Especificación de la Fase 2: modelo de PD a 12 meses
 
 Este documento dice **qué** debe hacer la Fase 2 y cómo se comprueba. El **porqué** de cada decisión está en
-[decisions/0002-modelo-pd.md](decisions/0002-modelo-pd.md) (decisiones 31 a 63, que continúan la numeración de la
+[decisions/0002-modelo-pd.md](decisions/0002-modelo-pd.md) (decisiones 31 a 66, que continúan la numeración de la
 [0001](decisions/0001-definicion-default-y-poblacion.md)). La tabla de entrada y el target son los de
 [SPEC.md](SPEC.md) (Fase 1); aquí no se redefinen.
 
@@ -218,7 +218,8 @@ hash_bucket = int(sha256(loan_id en UTF-8).hexdigest()[:8], 16) mod 100
 | `test` | [30, 50) | [30, 34) | Test in-time: no se usa para ninguna decisión |
 | (resto) | [50, 100) | | Solo en el OOT y en la puntuación final |
 
-`sampling.mode: full | dev` en configs/. `dev` sirve para iterar rápido; los resultados se publican con `full`.
+`sampling.mode: full | dev` en configs/. `dev` sirve para iterar rápido; los resultados se publican con `full`. En
+`pd.validate`, `dev` no abre el test in-time ni el OOT (decisión 65).
 
 **Al vuelo (decisión 54).** `pd/sampling.py` añade al leer la tabla de variables, con SQL de DuckDB:
 - `hash_bucket`, con el `sha256()` de DuckDB (M01 comprueba que coincide con `hashlib`);
@@ -548,6 +549,8 @@ sobreestime la PD de los que están en mora. El efecto de la moratoria lo recoge
 
 ## 7. Métricas, umbrales y validación
 
+[validacion_pd.md](validacion_pd.md) explica con ejemplos las medidas, las muestras, el bootstrap y el veredicto.
+
 ### 7.1 Métricas
 
 | Dimensión | Métrica | Cálculo |
@@ -561,7 +564,18 @@ sobreestime la PD de los que están en mora. El efecto de la moratoria lo recoge
 | Estabilidad | CSI | PSI de la distribución por tramos de cada variable seleccionada (informativo) |
 
 Se calculan por segmento y para la cartera completa (las dos scorecards juntas), en: train, cada fold de CV, test
-in-time, OOT moratoria, OOT normal y cada año del OOT.
+in-time, OOT moratoria, OOT normal y cada año natural del OOT. En cada fold se rehacen los tramos y los coeficientes con
+las variables ya elegidas. Jeffreys es `P(tasa real ≤ PD media del grado)` con la distribución Beta(D + ½, N − D + ½):
+un valor bajo indica que la PD se queda corta. Los folds de la CV no llevan PSI: sus grados salen de un modelo reajustado y no
+son comparables con los del train final.
+
+**Error estándar del Gini (decisión 66).** Bootstrap por préstamos: `validation.bootstrap.replicates` réplicas (1.000), cada
+una con préstamos extraídos con reemplazo y todas sus filas. Se publican el error estándar y el intervalo al 95 %
+(percentiles 2,5 y 97,5) del Gini y de su caída frente al train. La extracción es común a todas las muestras. Informa; no
+interviene en el semáforo ni en el veredicto.
+
+**O/E por año de antigüedad (decisión 66).** Año = `(loan_age_months − 1) // 12`, con los años 10 y siguientes juntos, en el
+train, el test in-time y el OOT normal. Informativo.
 
 ### 7.2 Semáforo
 
@@ -584,7 +598,11 @@ in-time, OOT moratoria, OOT normal y cada año del OOT.
 |---|---|
 | A1 | Rojo en cualquier dimensión del semáforo en el **test in-time**, por segmento o en total (O/E por grado incluido) |
 | A2 | Rojo de Gini o de PSI en el **OOT normal** (2021-06 → 2025-06), por segmento o en total |
-| A3 | Gini < 60 % en el segmento `current`, en el test in-time o en el OOT normal |
+| A3 | Gini < 60 % en el segmento `current`, en el test in-time o en el OOT normal. La CV no cuenta (decisión 64) |
+
+Junto a A3, el informe da el Gini con su intervalo al 95 %. Decide el valor puntual. Si A3 no se cumple, el informe incluye
+la limitación y el plan de análisis de la decisión 64: comparar con el LightGBM para saber si el límite es la información
+disponible o la forma del modelo. El umbral no se baja.
 
 **No bloquean, y se documentan como evidencia:**
 - Los rojos de **calibración** en los folds de 2007-2010 (y en cualquier año del CV): son la prueba de que una PD de
@@ -596,8 +614,10 @@ in-time, OOT moratoria, OOT normal y cada año del OOT.
 total), el informe lo marca como **hallazgo** e investiga de dónde viene la diferencia (SHAP, interacciones). No
 cambia el campeón: la scorecard sigue siéndolo por interpretabilidad.
 
-`uv run python -m mortgage_stress_test.pd.validate` escribe siempre el informe y devuelve 0 si el modelo se acepta,
-3 si se rechaza y 2 si falta una entrada.
+`uv run python -m mortgage_stress_test.pd.validate [--mode {dev,full}]` devuelve **0 siempre que publica el informe**, con
+el modelo aceptado o rechazado: un rechazo es un resultado, no un error de ejecución (decisión 64). Devuelve 1 si el
+binning o el logit de un fold no se pueden ajustar y 2 si falta una entrada o el modelo no es el definitivo; en los dos
+casos no escribe nada. El modo `dev` solo usa el train y la CV, y su informe dice "sin veredicto" (decisión 65).
 
 ### 7.4 Variante `strict` (decisión 51)
 
@@ -620,7 +640,7 @@ trabajo futuro.
 | `uv run python -m mortgage_stress_test.pd.external [--refresh]` | Descarga el HPI y el PMMS a `data/external/` |
 | `uv run python -m mortgage_stress_test.pd.features --variant {main,strict}` | Tabla de variables (§2.6) y contraste con el ELTV |
 | `uv run python -m mortgage_stress_test.pd.train [--mode {dev,full}]` | Binning, filtros, selección, scorecards, LightGBM e isotónica (con `main`). Se construye por etapas: hoy hace el binning, los filtros, el forward y las scorecards (§4.2-§5.1) de los dos segmentos. Códigos: 0 publica, 1 un binning o una scorecard no cumple la spec, 2 falta una entrada (y no escribe nada) |
-| `uv run python -m mortgage_stress_test.pd.validate` | Métricas, semáforo, veredicto, figuras e informe |
+| `uv run python -m mortgage_stress_test.pd.validate [--mode {dev,full}]` | Métricas, semáforo, veredicto, figuras e informe. `dev`: solo train y CV, sin veredicto. Códigos en §7.3 |
 | `uv run python -m mortgage_stress_test.pd.score --variant {main,strict}` | PD de toda la tabla 2002-2025 |
 
 `--mode` sustituye a `sampling.mode` solo en esa ejecución; sin la opción manda el YAML, que se queda en `full`.
@@ -645,8 +665,10 @@ Todos aceptan `--config` (por defecto `configs/phase2.yaml`). Código en el subp
 | `reports/pd_model/binning_summary.md` | Modo, versión de `optbinning`, convención del WoE, embudo de filtros por segmento y hallazgos (obligatoria que no pasaría un filtro, Missing fusionado, estado del solver) | Sí, con `disclosure` |
 | `reports/pd_model/dev/` | Las mismas salidas con `sampling.mode: dev` | No (`.gitignore`): se publica `full` |
 | `reports/pd_model/variable_selection_{segment}.csv` | Recorrido del forward y descartes por F4-F5 | Sí |
-| `reports/pd_model/metrics.csv` | Todas las métricas de §7.1 por modelo, segmento y muestra | Sí, con `disclosure` |
-| `reports/pd_model/calibration_by_year.csv`, `calibration_by_grade.csv` | PD media, tasa, O/E y color | Sí, con `disclosure` |
+| `reports/pd_model/metrics.csv` | Todas las métricas de §7.1 por modelo (`model`), segmento y muestra, con el error estándar y el intervalo del Gini y de su caída | Sí, con `disclosure` |
+| `reports/pd_model/verdict.csv` | Una fila por comprobación de A1-A3: muestra, segmento, medida, grado, valor, límite y si se cumple (solo `full`). El valor se oculta si la tabla de grados oculta sus recuentos | Sí |
+| `reports/pd_model/calibration_by_year.csv`, `calibration_by_grade.csv`, `calibration_by_age.csv` | PD media, tasa, O/E y color; por grado, además Jeffreys; por antigüedad, sin color | Sí, con `disclosure` |
+| `reports/pd_model/csi.csv` | CSI de cada variable del modelo por muestra (solo `full`) | Sí (sin recuentos) |
 | `reports/pd_model/overlay.csv`, `strict_vs_main.csv`, `eltv_check.csv` | §6.4, §7.4 y §2.2 | Sí, con `disclosure` |
 | `reports/pd_model/features_summary_{v}.md` | Cobertura del HPI, nulos, avisos, fuente de la lista judicial y contraste con el ELTV (§2.6) | Sí, con `disclosure` |
 | `reports/pd_model/oe_by_quarter_{v}.csv` | Por `snapshot_date` desde `representative_from` y por segmento: filas, defaults, suma de PD, PD media, tasa observada y O/E. Es la serie de partida del satélite (§12) | Sí, con `disclosure` |
@@ -698,8 +720,16 @@ Las mismas reglas que la Fase 1 (SPEC §5.3 y §8.2):
   no importe: en mora, las 419 filas en forbearance del train tienen un 47,7 % de default frente al 32,4 % del resto,
   pero son un 0,9 % de las filas y el IV se queda en 0,004. En `current` no llegan a 50 eventos.
 - **F1-F3 usan todo el desarrollo:** el Gini de la validación cruzada es algo optimista (§4.5).
+- **El Gini del train mezcla 17 años y el de un año suelto, no:** parte de la caída frente al train en la CV y en los años
+  del OOT viene de esa diferencia, no de una pérdida de capacidad.
+- **El error estándar del Gini no incluye la selección del modelo** (decisión 66), y Jeffreys supone filas independientes
+  cuando un default marca hasta cuatro. Los dos solo informan.
 - **Ruido en `delinquent`:** los años de test de los folds tienen pocas filas, y 0,5 puntos de Gini pueden estar dentro
   del error muestral. La columna de folds en que mejora cada variable ayuda a juzgarlo.
+- **Sin antigüedad:** ninguna scorecard incluye `loan_age_months`. El envejecimiento solo actúa a través de `ltv_indexed`, y
+  el seasoning que quede va al O/E (§12; decisión 0002, "Lectura de los resultados en modo completo").
+- **Gini decreciente:** en `current` baja del 62,6 % (fold de 2006) al 44,5 % (2018). La causa es una interpretación, no un
+  resultado comprobado (misma sección de la 0002).
 - **Historial de git:** los CSV de binning anteriores a la decisión 63 permitirían despejar cinco celdas pequeñas si el
   repositorio se hiciera público con el historial actual. Hoy es privado y no están expuestas (§11.11).
 - **PD de media del ciclo:** no es PiT hasta la Fase 3.
@@ -795,6 +825,7 @@ validation:
   min_gini_current: 0.60
   min_defaults_per_grade: 30
   challenger_gap_pp: 5
+  bootstrap: {replicates: 1000, seed: 42}   # préstamos remuestreados para el error estándar del Gini (decisión 66)
 ```
 
 Reglas de validación: los periodos están ordenados y separados al menos 12 meses (desarrollo → OOT); el desarrollo
@@ -824,6 +855,7 @@ Un test por regla, **siempre con fixtures sintéticos** (CLAUDE.md). Los que tar
 | C06 | Escala maestra no creciente o que no termina en 1 | Error |
 | C07 | Clave desconocida | Error que nombra la clave |
 | C08 | `variant_for_training: strict` | Error |
+| C09 | `validation` con un verde mayor que el ámbar, menos de 100 réplicas o un Gini mínimo fuera de (0, 1] | Error que nombra la clave |
 
 ### 11.2 Datos externos (`test_pd_external.py`)
 
@@ -939,7 +971,8 @@ el Gini de ese fold es el del modelo sin ella (decisión 61); empates por nombre
 
 Además: los coeficientes de `scikit-learn` con `alpha=0.0` coinciden con los de `statsmodels` (1e-6) y con `alpha=1.0`
 no; el error agrupado coincide con el sándwich calculado a mano; p > 0,05 → hallazgo y la variable se queda; signo
-incorrecto, VIF ≥ 5 o falta de convergencia → error. K06-K08 llegan con el retador.
+incorrecto, VIF ≥ 5 o falta de convergencia → error; una scorecard guardada en `models/` y leída da la misma PD (1e-9), con
+Missing fusionado, Relief Refinance y categorías no vistas. K06-K08 llegan con el retador.
 
 ### 11.8 Métricas y veredicto (`test_pd_validation.py`)
 
@@ -951,12 +984,19 @@ incorrecto, VIF ≥ 5 o falta de convergencia → error. K06-K08 llegan con el r
 | V04 | Semáforo en los bordes (5 / 10 pp; 20 / 50 %; 0,10 / 0,25) | Verde, ámbar y rojo según §7.2 (bordes incluidos en el color mejor) |
 | V05 | Jeffreys en un caso conocido | p-valor esperado |
 | V06 | Grado con 12 defaults | Sin color |
-| V07 | Rojo de calibración en el test in-time | Rechazado (A1), código 3 |
+| V07 | Rojo de calibración en el test in-time | Rechazado (A1), informe publicado y código 0 |
 | V08 | Rojo de calibración solo en 2008 y en el OOT moratoria | Aceptado; ambos listados como evidencia |
 | V09 | Rojo de PSI en el OOT normal | Rechazado (A2) |
-| V10 | Gini 0,58 en `current` | Rechazado (A3) |
+| V10 | Gini 0,58 en `current` (test in-time u OOT normal) | Rechazado (A3), con el intervalo y el plan de análisis; código 0. Con 0,58 solo en la CV, no |
 | V11 | Retador 6 pp por encima | Aceptado, con hallazgo |
 | V12 | Overlay: 30 defaults y PD sumada 300 en forbearance | 0,1 |
+| V13 | Bootstrap con cada préstamo repetido 4 veces | El error por préstamos no cambia; el de remuestrear filas sale cerca de la mitad |
+| V14 | Bootstrap con la misma semilla y con otra | Idéntico; distinto |
+| V15 | Caída entre dos muestras con los mismos préstamos y scores | Error de la caída, 0 |
+| V16 | Modo `dev`, cambiando las filas del test in-time y del OOT | Ninguna salida cambia; "sin veredicto" |
+| V17 | Modo `full` con el JSON de `models/` distinto del publicado | Código 2 y nada escrito |
+
+V11 llega con el retador.
 
 ### 11.9 Informes (`test_pd_reports.py`)
 
@@ -980,7 +1020,7 @@ R01 comprueba las salidas de las que ya existen.
 1. Pasan todos los tests anteriores y `ruff` no da errores.
 2. Existen las tablas de variables de `main` y `strict`, y el contraste con el ELTV está en el informe.
 3. `pd.train` y `pd.validate` terminan con `sampling.mode: full`, y el informe tiene un veredicto. Si es "rechazado",
-   la fase no termina: se revisa el modelo o se documenta y se decide en una decisión nueva.
+   se documenta con el plan de análisis de la decisión 64 y se decide en una decisión nueva antes de cerrar la fase.
 4. El informe incluye la calibración por año (evidencia para la Fase 3), el overlay de la moratoria, la comparación
    con el retador y la sensibilidad `strict`.
 5. Existen las PD de toda la tabla 2002-2025 para las dos variantes.
@@ -1026,6 +1066,8 @@ o por estado. La Fase 2 entrega esa serie en `reports/pd_model/oe_by_quarter_{v}
   la forma.
 - El HPI puede entrar en el satélite, pero su coeficiente se interpreta como un efecto **adicional** al del LTV (por
   ejemplo, expectativas de precios), no como el efecto total.
+- **Antigüedad:** las scorecards no la incluyen (§9). La cartera madura a la vez que avanza el ciclo, así que antes de
+  estimar el satélite hay que mirar el O/E por antigüedad, para no atribuir a la macro un efecto de la edad.
 - **En la Fase 4:** `PD del escenario = PD_scorecard(con el LTV recalculado con el HPI del escenario) × ajuste del
   satélite (macro del escenario)`. El HPI del escenario entra por el LTV, y el satélite solo añade lo residual.
 - **Prueba prevista para la Fase 3:** en datos sintéticos donde el default depende solo del LTV indexado, un satélite

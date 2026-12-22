@@ -11,6 +11,7 @@ Estamos en la Fase 2 (Fase 1 cerrada en v0.1-fase1). Proyecto de portfolio orien
 # Comandos
 - Instalar: uv sync
 - Entrenar la PD (binning, filtros, forward y scorecards): uv run python -m mortgage_stress_test.pd.train --mode dev|full (--mode manda sobre sampling.mode, que se queda en full; dev escribe en reports/pd_model/dev/ y models/dev/, fuera del repo)
+- Validar la PD (métricas, semáforo, veredicto e informe): uv run python -m mortgage_stress_test.pd.validate --mode dev|full (dev: solo train y CV; el test in-time y el OOT se abren SOLO con full y el modelo definitivo, decisión 65; un rechazo devuelve 0, decisión 64)
 - Tests: uv run pytest -q   | un fichero: uv run pytest tests/test_target.py -q
 - Tests rápidos: uv run pytest -q -m "not slow" (los ejecuta el hook Stop al terminar cada turno).
 - Suite completa: uv run pytest -q, OBLIGATORIA antes de cada commit; el hook no ejecuta los tests marcados con @pytest.mark.slow.
@@ -26,7 +27,7 @@ Estamos en la Fase 2 (Fase 1 cerrada en v0.1-fase1). Proyecto de portfolio orien
 # Decisiones de negocio
 - Definición de default, ventana y exclusiones: docs/SPEC.md §Default. No cambiarlas sin actualizar SPEC.md y los tests.
 - Códigos "no disponible" -> NULL en la capa tipada, nunca en la raw. Son PROPIOS DE CADA COLUMNA (docs/SPEC.md §2): nunca aplicar una lista global.
-- Modelo de PD: docs/SPEC_fase2.md; el porqué, en docs/decisions/0002-modelo-pd.md (decisiones 31-63). No cambiarlo sin actualizar los dos y los tests.
+- Modelo de PD: docs/SPEC_fase2.md; el porqué, en docs/decisions/0002-modelo-pd.md (decisiones 31-66). No cambiarlo sin actualizar los dos y los tests.
 - Nunca variables de calendario (snapshot_date, vintage) como predictores, ni las que lo encubren: orig_interest_rate, current_interest_rate y orig_upb (decisión 45) y channel sin agrupar, cuya T solo existe hasta la cosecha 2008 (decisión 58; se usa channel_group). Lista en FORBIDDEN_PREDICTORS de pd/config.py. Las formas del binning se fijan a priori en configs/, nunca mirando los datos. ltv_indexed es obligatoria: si es redundante con orig_ltv, sale orig_ltv.
 - El satélite de la Fase 3 se estima sobre el O/E por trimestre, no sobre la tasa bruta (decisión 53: el HPI ya está en la PD vía ltv_indexed).
 - Clave de FRED solo en .env (FRED_API_KEY); nunca en código, logs ni ficheros.

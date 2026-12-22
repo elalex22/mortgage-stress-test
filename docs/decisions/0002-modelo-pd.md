@@ -52,6 +52,9 @@ la decisión 42). Toda la evidencia numérica es agregada (consultas del 2026-12
 | 61 | Tramo único en un fold | La variable es neutra en ese fold |
 | 62 | Variable no significativa | Hallazgo del informe; no se quita |
 | 63 | Missing sin los mínimos | Se fusiona de verdad con su tramo más cercano, también en el modelo |
+| 64 | A3 y veredicto | El 60 % no se baja; un rechazo es un resultado publicado (código 0), con un plan de análisis |
+| 65 | Qué abre cada modo | `dev`: solo train y CV. Test in-time y OOT, solo con `full` y el modelo definitivo |
+| 66 | Error del Gini y O/E por antigüedad | Informativos; bootstrap de préstamos, 1.000 réplicas |
 
 ## Muestra y particiones
 
@@ -625,6 +628,141 @@ ocultar los tramos afectados en la scorecard publicada. Modifica la decisión 55
   existiría solo si se hiciera público con el historial actual.** Son recuentos de "dato no informado", sin
   identificadores ni atributos del préstamo. Antes de publicarlo hay que decidir entre mantener el historial, con esta
   limitación documentada, o publicarlo con el historial aplastado (SPEC_fase2 §11.11).
+
+## Lectura de los resultados en modo completo (2026-12-22)
+
+No son decisiones nuevas ni cambian el modelo: registran qué enseñan los resultados del forward y qué consecuencias
+tienen. Cifras de `reports/pd_model/scorecard_summary.md` y `variable_selection_{segment}.csv`; las de `dev`, de la
+misma ejecución con `--mode dev` (carpeta local, no publicada). "pp" son puntos de Gini medio en los cinco folds.
+
+### `dev` frente a `full`: el forward elige de más con muestras pequeñas
+
+| Segmento | `dev` (5 % de los préstamos) | `full` (25 %) |
+|---|---|---|
+| `current` | 6: `ltv_indexed`, `classic_fico`, `num_borrowers_group`, `orig_dti`, `sato`, `orig_loan_term` | 4: las cuatro primeras, en el mismo orden |
+| `delinquent` | 4: `ltv_indexed`, `delinquency_months`, `loan_age_months`, `months_delinquent_12m` | 3: `ltv_indexed`, `delinquency_months`, `orig_dti` |
+
+- **Qué pasa: sesgo de selección.** En cada paso gana la candidata con la mayor mejora **medida**, que es la mejora real más
+  un ruido. Al quedarse con el máximo entre unas diez candidatas se tiende a elegir la que tuvo suerte (*winner's curse*), y
+  su mejora sale inflada. Cuanto menor es la muestra, mayor es el ruido y más variables superan los 0,5 pp por azar.
+- **Las mejoras que no se sostienen:**
+
+  | Variable | Segmento | Mejora en `dev` | Mejora en `full` |
+  |---|---|---|---|
+  | `sato` | `current` | 0,80 (entra) | 0,34 |
+  | `orig_loan_term` | `current` | 0,51 (entra) | 0,12 |
+  | `loan_age_months` | `delinquent` | 2,23 (entra) | 0,10 en el último paso; 0,50 en el mismo paso que en `dev` |
+  | `months_delinquent_12m` | `delinquent` | 0,50 (entra) | −0,91 |
+
+  `sato` se comparó en los dos modos con las mismas cuatro variables ya dentro. `loan_age_months`, no: en `full` entró antes
+  `orig_dti`. En el paso comparable (con `ltv_indexed` y `delinquency_months` dentro) pasa de 2,23 a 0,50.
+- **`months_delinquent_12m` entraba en `dev` solo por el fold de 2006.** Allí `delinquency_months` tenía un único tramo y era
+  neutra (decisión 61), y `months_delinquent_12m` ocupó su lugar: +9,6 pp en 2006 y peor en los otros cuatro folds (−5,6 en
+  2009). La media quedó en 0,501, justo por encima del límite. En `full` hay datos para partir `delinquency_months` también
+  en 2006, y `months_delinquent_12m` no entra **sin haber cambiado ninguna regla**. Es el coste que ya preveía la decisión
+  61, y lo resolvió la muestra, no una excepción.
+- **El ruido actúa en los dos sentidos:** en `delinquent`, `orig_dti` restaba 0,99 pp en `dev` y en `full` entra con 0,65.
+  Una muestra pequeña también esconde variables útiles.
+- **`full` reduce el ruido, no lo elimina.** `orig_dti` (0,65) entró en `delinquent` por delante de `loan_age_months`
+  (0,50) por solo 0,14 pp. Es la elección menos firme de las dos scorecards.
+- **Conclusión: las decisiones se toman con `full`.** `dev` sirve para comprobar que el código funciona, igual que se vio con
+  `orig_cltv` en los filtros.
+
+### Ninguna scorecard incluye la antigüedad
+
+- **Hecho:** `loan_age_months` pasó los filtros en los dos segmentos (IV 0,05), pero no entró en ninguna. En `current`
+  empeora el Gini medio en todos los pasos (entre −0,57 y −1,04 pp); en `delinquent` aporta 0,10 pp en el último. No aporta
+  orden fuera de tiempo por encima de las demás; eso no significa que el seasoning no exista (`reports/eda/seasoning_curves`).
+- **Consecuencia:** en `current`, FICO, DTI y número de prestatarios son fijos desde la firma. Lo único que cambia con el
+  tiempo es `ltv_indexed`, por la amortización y por el precio de la vivienda. **El envejecimiento solo actúa a través de
+  `ltv_indexed`:** con precios constantes, la PD de un préstamo al corriente solo puede bajar, sin la subida de los
+  primeros años. En `delinquent` también cambia `delinquency_months`, pero mide la mora, no la edad.
+- **Para la Fase 3:** el O/E por trimestre puede recoger seasoning. La cartera madura a la vez que avanza el ciclo (17 meses
+  de antigüedad media en 2002-03, unos 48 desde 2013), así que el satélite podría atribuir a la macro lo que es edad. Hay
+  que mirar el O/E por antigüedad antes de estimarlo y, si hay patrón, controlarlo con la antigüedad media de la cartera.
+- **Para la Fase 4:** en una proyección a varios años, la curva de PD de un préstamo no tendrá forma de pico. Con una
+  cartera cerrada el efecto es menor cuanto más madura sea; con originación nueva simulada, el nivel de los primeros años
+  sería poco fiable.
+
+### El Gini baja con los años: impagos sistemáticos frente a idiosincráticos
+
+| Gini por fold (%) | 2006 | 2009 | 2012 | 2015 | 2018 |
+|---|---|---|---|---|---|
+| Scorecard `current` | 62,6 | 56,9 | 56,6 | 49,5 | 44,5 |
+| Scorecard `delinquent` | 45,1 | 44,2 | 43,3 | 37,9 | 35,3 |
+| Solo `ltv_indexed`, `current` | 36,0 | 45,7 | 40,8 | 25,5 | 13,3 |
+| Solo `ltv_indexed`, `delinquent` | 14,7 | 23,5 | 18,0 | 5,7 | 4,7 |
+
+- **No es falta de datos:** la ventana es expansiva, así que el fold de 2018 es el que más datos de entrenamiento tiene y el
+  de 2006 el que menos. El Gini baja a pesar de ello.
+- **Interpretación.** En la crisis los impagos fueron en buena parte **sistemáticos**: una causa común (caída de precios y
+  desempleo) golpeó más a perfiles reconocibles, con LTV alto y FICO bajo, y eso es lo que la scorecard sabe ordenar. En una
+  economía en expansión pesan más los **idiosincráticos** (enfermedad, divorcio, un despido concreto), que las
+  características del préstamo no anticipan. Quedan menos defaults y se parecen más a la cartera sana.
+- **`ltv_indexed` pierde fuerza:** en `current`, su Gini en solitario cae de 45,7 en 2009 a 13,3 en 2018.
+  **Causa posible, NO comprobada:** al recuperarse los precios quedaron pocos préstamos con LTV alto, y una variable casi
+  igual para todos no puede ordenar. Se comprobaría con la distribución y la tasa por tramo de `ltv_indexed` y año.
+- **Lo que tampoco está separado:** el endurecimiento de la concesión tras 2008 (una cartera más homogénea se ordena peor) y
+  el FICO de origen, que envejece. Son explicaciones compatibles con la anterior.
+- **Consecuencia para la validación:** el OOT se parece más a 2018 que a la media, así que cabe esperar un Gini más cercano a
+  44 % que a 54 %. La condición A3 (Gini ≥ 60 % en `current`, decisión 50) está por encima de todos los folds menos el de
+  2006. Es un aviso, no un incumplimiento: A3 se mide en el test in-time y en el OOT normal, no en la CV (decisión 64).
+- **Consecuencia para la Fase 4:** que `ltv_indexed` ordene poco en 2018 no significa que su efecto haya desaparecido. Si un
+  escenario baja los precios, los préstamos vuelven a los tramos altos, donde su coeficiente se estimó con la crisis.
+
+## Decisiones al implementar la validación (§6 y §7)
+
+Tomadas con el usuario el 2026-12-22, **antes de abrir el test in-time y el OOT**.
+
+### 64. A3 se mantiene en el 60 %, y un rechazo es un resultado
+**Descartado:** bajar el umbral al ver la CV; devolver un código de error cuando el modelo se rechaza.
+- **Dónde se mide A3:** Gini de `current` en el **test in-time** y en el **OOT normal**. Basta fallar en uno. La CV no
+  cuenta para el veredicto: su 54,0 % de media es un aviso.
+- **Por qué no se baja:** el 60 % se fijó antes de ver resultados (decisión 50). Bajarlo ahora sería ajustar el criterio al
+  resultado, y un criterio que siempre se cumple no valida nada.
+- **Código 0 para cualquier rechazo (A1, A2 o A3), siempre que se publique el informe.** El programa ha hecho su trabajo:
+  medir. Un código distinto de 0 significa "no hay resultado" y pararía cualquier proceso que encadene comandos. Antes la
+  spec devolvía 3. El veredicto va en `validation_report.md`, en `verdict.csv` y en la terminal.
+- **Junto a A3 se publica el Gini con su intervalo al 95 %**, para ver si la distancia al 60 % es clara. Decide el valor
+  puntual: usar el intervalo en la regla sería otra forma de mover el umbral.
+- **Plan de análisis si falla A3, escrito antes de ver el resultado.** El LightGBM se compara con la scorecard en las
+  mismas muestras, con el bootstrap de la diferencia:
+  - la supera en más de 5 pp (umbral de §7.3): el límite está en la **forma del modelo** (interacciones, tramos,
+    segmentación); se investiga con SHAP;
+  - la diferencia no se distingue de 0: apunta a la **información disponible** en el SFLLD; otro modelo con los mismos datos
+    no lo arreglaría;
+  - entre medias: las dos cosas en parte, y se informa sin forzar una conclusión.
+- **Coste:** la Fase 2 puede cerrarse con un modelo rechazado y documentado (SPEC_fase2 §11.10).
+
+### 65. El modo `dev` no abre el test in-time ni el OOT
+**Descartado:** que `dev` calcule todo con menos préstamos.
+- **Por qué:** los buckets de test de `dev` son parte de los de `full`, y el OOT es el mismo. Mirarlos mientras se depura
+  permite, sin querer, ajustar el código o el modelo a su resultado. Una prueba solo es limpia la primera vez.
+- **`dev`:** train y los 14 folds de la CV, con las scorecards de `models/dev/`. El informe dice "sin veredicto".
+- **`full`:** además, test in-time, OOT, overlay y `strict`. Exige el **modelo definitivo**: el JSON completo de `models/`
+  tiene que ser el mismo que el publicado en `reports/pd_model/`. Si no, código 2 y no se abre nada.
+- **Coste:** la parte del test y del OOT solo se ha probado con datos sintéticos antes de la ejecución buena.
+
+### 66. Error estándar del Gini por préstamos y O/E por antigüedad
+**Descartado:** remuestrear filas; jackknife por `hash_bucket`; que el error influya en el veredicto.
+- **Bootstrap agrupado por préstamo:** cada réplica extrae préstamos con reemplazo, y cada uno entra con todas sus filas. Es
+  coherente con los errores agrupados de la scorecard (decisión 47). Remuestrear filas trataría como independientes los
+  snapshots de un mismo préstamo y daría un error demasiado pequeño.
+- **1.000 réplicas, semilla 42.** El intervalo al 95 % son los percentiles 2,5 y 97,5: con 200 réplicas cada cola se
+  apoyaría en unas 5; con 1.000, en unas 25.
+- **La misma extracción vale para todas las muestras.** Un préstamo puede estar en el train y en el OOT, así que sus Gini
+  no son independientes. Con pesos comunes, el error de la **caída** frente al train ya tiene en cuenta esa relación.
+- **Qué no mide:** el modelo está fijo. No incluye la incertidumbre de haber elegido y estimado las variables.
+- **O/E por año de antigüedad:** ninguna scorecard incluye la edad del préstamo. Si el O/E cambia con ella, el satélite de
+  la Fase 3 podría atribuir a la macro lo que es seasoning. **Límite:** edad y calendario van juntos (una edad pesa más en
+  unos años que en otros), así que un patrón es un indicio, no una prueba.
+
+### Detalles fijados al programar la validación
+- **Los folds no llevan PSI.** Cada fold tiene otros tramos y coeficientes; comparar sus grados con los del train final
+  mezclaría el cambio de cartera con el cambio de modelo. Con datos sintéticos salían PSI de más de 7 sin que la cartera
+  hubiera cambiado.
+- **El veredicto oculta el O/E de los grados con celdas pequeñas** y publica solo si cumplen: con las filas y la PD media, el
+  O/E permitiría despejar los defaults ocultos.
 
 ## Detalles fijados al redactar
 

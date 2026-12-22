@@ -1,8 +1,8 @@
 """Lectura y validación de los parámetros de la Fase 2 (docs/SPEC_fase2.md §10).
 
 Mismo patrón que `data/config.py`: todo se valida al arrancar y se rechazan las claves desconocidas, que suelen ser
-erratas. De momento existen los bloques que lee el código ya escrito (`inputs`, `external`, `features`, `sampling`,
-`periods`, `binning`, `selection`, `scorecard_points` y `master_scale_upper_pd`); los demás se añaden junto con el código que los use.
+erratas. De momento existen los bloques que lee el código ya escrito; falta `challenger`, que se añadirá junto con el
+código que lo use.
 """
 
 import itertools
@@ -35,6 +35,8 @@ SAMPLE_ROLES = ("train", "calibration", "test")
 TRENDS = ("ascending", "descending", "peak")
 # La única excepción a la monotonía (decisión 45): añadir otra exige cambiar esta constante, la spec y la decisión.
 PEAK_VARIABLES = ("loan_age_months",)
+# Con menos réplicas, los percentiles 2,5 y 97,5 del bootstrap se apoyarían en una o dos.
+MIN_BOOTSTRAP_REPLICATES = 100
 # Separación mínima entre el último snapshot de desarrollo y el primero del OOT: el horizonte del target (§3.2).
 MIN_OOT_GAP_MONTHS = 12
 
@@ -191,6 +193,28 @@ class PointsConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class Band:
+    """Semáforo de una medida: verde hasta `green`, ámbar hasta `amber` (los dos incluidos) y rojo por encima."""
+
+    green: float
+    amber: float
+
+
+@dataclass(frozen=True, slots=True)
+class ValidationConfig:
+    """Bloque `validation` (§7.2 y §7.3). `min_gini_current` es la condición A3 y no se baja (decisión 64)."""
+
+    gini_drop_pp: Band
+    oe_abs_dev: Band
+    psi: Band
+    min_gini_current: float
+    min_defaults_per_grade: int
+    challenger_gap_pp: float
+    bootstrap_replicates: int
+    bootstrap_seed: int
+
+
+@dataclass(frozen=True, slots=True)
 class Phase2Config:
     phase1_config: Path
     phase1: Config
@@ -203,6 +227,7 @@ class Phase2Config:
     selection: SelectionConfig
     scorecard_points: PointsConfig
     master_scale: tuple[float, ...]  # límite superior de PD de cada grado (§6.2)
+    validation: ValidationConfig
 
 
 def load_phase2_config(path: Path) -> Phase2Config:
@@ -227,6 +252,7 @@ def load_phase2_config(path: Path) -> Phase2Config:
             "selection",
             "scorecard_points",
             "master_scale_upper_pd",
+            "validation",
         },
     )
     inputs = _section(
@@ -251,6 +277,7 @@ def load_phase2_config(path: Path) -> Phase2Config:
         selection=_selection(root["selection"], binning),
         scorecard_points=_scorecard_points(root["scorecard_points"]),
         master_scale=_master_scale(root["master_scale_upper_pd"]),
+        validation=_validation(root["validation"]),
     )
 
 
@@ -657,3 +684,65 @@ def _master_scale(value: Any) -> tuple[float, ...]:
     if any(b <= a for a, b in itertools.pairwise(limits)) or limits[-1] != 1:
         raise ConfigError(f"{name} debe ser estrictamente creciente y terminar en 1")
     return limits
+
+
+def _band(value: Any, name: str) -> Band:
+    block = _section(value, name, {"green", "amber"})
+    green, amber = (
+        _number(block[k], f"{name}.{k}", 0, 100) for k in ("green", "amber")
+    )
+    if green > amber:
+        raise ConfigError(f"{name}: 'green' no puede ser mayor que 'amber'")
+    return Band(green, amber)
+
+
+def _validation(value: Any) -> ValidationConfig:
+    block = _section(
+        value,
+        "validation",
+        {
+            "gini_drop_pp",
+            "oe_abs_dev",
+            "psi",
+            "min_gini_current",
+            "min_defaults_per_grade",
+            "challenger_gap_pp",
+            "bootstrap",
+        },
+    )
+    min_defaults = _integer(
+        block["min_defaults_per_grade"], "validation.min_defaults_per_grade"
+    )
+    if min_defaults < 1:
+        raise ConfigError("validation.min_defaults_per_grade debe ser al menos 1")
+    bootstrap = _section(
+        block["bootstrap"], "validation.bootstrap", {"replicates", "seed"}
+    )
+    replicates, seed = (
+        _integer(bootstrap[k], f"validation.bootstrap.{k}")
+        for k in ("replicates", "seed")
+    )
+    if replicates < MIN_BOOTSTRAP_REPLICATES:
+        raise ConfigError(
+            f"validation.bootstrap.replicates debe ser al menos {MIN_BOOTSTRAP_REPLICATES}"
+        )
+    if seed < 0:
+        raise ConfigError("validation.bootstrap.seed no puede ser negativa")
+    return ValidationConfig(
+        gini_drop_pp=_band(block["gini_drop_pp"], "validation.gini_drop_pp"),
+        oe_abs_dev=_band(block["oe_abs_dev"], "validation.oe_abs_dev"),
+        psi=_band(block["psi"], "validation.psi"),
+        min_gini_current=_number(
+            block["min_gini_current"],
+            "validation.min_gini_current",
+            0,
+            1,
+            open_low=True,
+        ),
+        min_defaults_per_grade=min_defaults,
+        challenger_gap_pp=_number(
+            block["challenger_gap_pp"], "validation.challenger_gap_pp", 0, 100
+        ),
+        bootstrap_replicates=replicates,
+        bootstrap_seed=seed,
+    )

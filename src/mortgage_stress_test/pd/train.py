@@ -28,8 +28,9 @@ import argparse
 import json
 import os
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import Path
 
 import duckdb
@@ -662,20 +663,30 @@ def publish(report: TrainReport, config: Phase2Config) -> None:
         hidden = hidden_bins(card.binning)
         texts[out / file_name] = _json(scorecard_dict(card, report.mode, hidden))
         texts[models / file_name] = _json(scorecard_dict(card, report.mode))
-    tables = report.tables()
+    files = {path: text_writer(text) for path, text in texts.items()}
+    for name, table in report.tables().items():
+        files[out / f"{name}.csv"] = partial(write_table, table)
+    write_files(files)
 
-    out.mkdir(parents=True, exist_ok=True)
-    models.mkdir(parents=True, exist_ok=True)
+
+def text_writer(text: str) -> Callable[[Path], None]:
+    def write(path: Path) -> None:
+        path.write_text(text, encoding="utf-8", newline="\n")
+
+    return write
+
+
+def write_files(files: Mapping[Path, Callable[[Path], None]]) -> None:
+    """Escribe cada fichero como temporal en su carpeta y solo al final los mueve todos a su nombre definitivo: si falla
+    alguno (un CSV abierto en Excel, por ejemplo), no se ha cambiado nada."""
     pending: list[tuple[Path, Path]] = []
     try:
-        for name, table in tables.items():
-            temporary = out / f".{name}.csv.tmp"
-            pending.append((temporary, out / f"{name}.csv"))
-            write_table(table, temporary)
-        for final, text in texts.items():
-            temporary = final.with_name(f".{final.name}.tmp")
+        for final, write in files.items():
+            final.parent.mkdir(parents=True, exist_ok=True)
+            # La extensión se conserva: matplotlib elige el formato por ella.
+            temporary = final.with_name(f".tmp-{final.name}")
             pending.append((temporary, final))
-            temporary.write_text(text, encoding="utf-8", newline="\n")
+            write(temporary)
         for temporary, final in pending:
             os.replace(temporary, final)
     finally:

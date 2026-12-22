@@ -27,6 +27,7 @@ from mortgage_stress_test.pd.scorecard import (
     ScorecardError,
     fit_scorecard,
     grade,
+    read_scorecard,
     score_points,
     scorecard_dict,
 )
@@ -276,3 +277,47 @@ def test_small_samples_are_masked_in_the_json(card):
     )
     sample = scorecard_dict(tiny, "full")["sample"]
     assert sample == {"rows": "<10", "loans": "<10", "defaults": "<10"}
+
+
+# --- Lectura de `models/` -------------------------------------------------------------------------------------------
+
+
+def test_saved_scorecard_gives_the_same_pd(tmp_path):
+    """Con el FICO nulo fusionado (decisión 63) y las Relief Refinance con WoE 0 en el DTI."""
+    table = features_table(n_loans=6_000).filter(pl.col("segment") == "current")
+    binning = fit_segment(table, CONFIG.binning, "current", names=NAMES)
+    assert binning.variables["classic_fico"].missing_in is not None
+    assert table["is_relief_refinance"].any()
+    model = fit_scorecard(binning, table, NAMES, CONFIG)
+    path = tmp_path / "card.json"
+    path.write_text(json.dumps(scorecard_dict(model, "full")), encoding="utf-8")
+    loaded, mode = read_scorecard(path)
+    assert (mode, loaded.segment, loaded.names) == ("full", "current", NAMES)
+    assert loaded.master_scale == CONFIG.master_scale
+    assert loaded.points == CONFIG.scorecard_points
+    np.testing.assert_allclose(
+        loaded.predict(table), model.predict(table), atol=1e-9, rtol=0
+    )
+
+
+def test_unseen_category_is_neutral_after_reading(tmp_path):
+    binning, table = by_hand({"a": -0.8, "b": -0.5})
+    model = fit_scorecard(binning, table, ("a", "b"), CONFIG)
+    path = tmp_path / "card.json"
+    path.write_text(json.dumps(scorecard_dict(model, "dev")), encoding="utf-8")
+    loaded, mode = read_scorecard(path)
+    assert mode == "dev"
+    row = pl.DataFrame({"a": ["nueva", None], "b": ["nueva", None]})
+    neutral = 1 / (1 + math.exp(-model.intercept.coefficient))
+    assert loaded.predict(row) == pytest.approx([neutral, neutral], abs=1e-9)
+
+
+@pytest.mark.parametrize("damage", ["no es json", "{}", "hidden"])
+def test_a_scorecard_that_cannot_be_used_is_an_error(tmp_path, card, damage):
+    """Una scorecard publicada con tramos ocultos no sirve para puntuar: para eso está la de `models/`."""
+    if damage == "hidden":
+        damage = json.dumps(scorecard_dict(card, "full", {"orig_dti": {0}}))
+    path = tmp_path / "card.json"
+    path.write_text(damage, encoding="utf-8")
+    with pytest.raises(ScorecardError, match="card.json"):
+        read_scorecard(path)
