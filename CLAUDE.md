@@ -27,9 +27,9 @@ Estamos en la Fase 2 (Fase 1 cerrada en v0.1-fase1). Proyecto de portfolio orien
 # Decisiones de negocio
 - Definición de default, ventana y exclusiones: docs/SPEC.md §Default. No cambiarlas sin actualizar SPEC.md y los tests.
 - Códigos "no disponible" -> NULL en la capa tipada, nunca en la raw. Son PROPIOS DE CADA COLUMNA (docs/SPEC.md §2): nunca aplicar una lista global.
-- Modelo de PD: docs/SPEC_fase2.md; el porqué, en docs/decisions/0002-modelo-pd.md (decisiones 31-66). No cambiarlo sin actualizar los dos y los tests.
+- Modelo de PD: docs/SPEC_fase2.md; el porqué, en docs/decisions/0002-modelo-pd.md (decisiones 31-67). No cambiarlo sin actualizar los dos y los tests.
 - Nunca variables de calendario (snapshot_date, vintage) como predictores, ni las que lo encubren: orig_interest_rate, current_interest_rate y orig_upb (decisión 45) y channel sin agrupar, cuya T solo existe hasta la cosecha 2008 (decisión 58; se usa channel_group). Lista en FORBIDDEN_PREDICTORS de pd/config.py. Las formas del binning se fijan a priori en configs/, nunca mirando los datos. ltv_indexed es obligatoria: si es redundante con orig_ltv, sale orig_ltv.
-- El satélite de la Fase 3 se estima sobre el O/E por trimestre, no sobre la tasa bruta (decisión 53: el HPI ya está en la PD vía ltv_indexed).
+- El satélite de la Fase 3 se estima sobre el O/E por trimestre, no sobre la tasa bruta (decisión 53: el HPI ya está en la PD vía ltv_indexed), y controla la composición por antigüedad (decisión 67: la scorecard no la incluye y no se modifica). Lo que hereda la Fase 3: docs/contexto_fase3.md.
 - Clave de FRED solo en .env (FRED_API_KEY); nunca en código, logs ni ficheros.
 
 # Trampas del SFLLD

@@ -55,6 +55,7 @@ la decisión 42). Toda la evidencia numérica es agregada (consultas del 2026-12
 | 64 | A3 y veredicto | El 60 % no se baja; un rechazo es un resultado publicado (código 0), con un plan de análisis |
 | 65 | Qué abre cada modo | `dev`: solo train y CV. Test in-time y OOT, solo con `full` y el modelo definitivo |
 | 66 | Error del Gini y O/E por antigüedad | Informativos; bootstrap de préstamos, 1.000 réplicas |
+| 67 | Seasoning | La scorecard no se modifica; se controla en el satélite de la Fase 3 (edad-periodo-cohorte) |
 
 ## Muestra y particiones
 
@@ -679,7 +680,7 @@ misma ejecución con `--mode dev` (carpeta local, no publicada). "pp" son puntos
   primeros años. En `delinquent` también cambia `delinquency_months`, pero mide la mora, no la edad.
 - **Para la Fase 3:** el O/E por trimestre puede recoger seasoning. La cartera madura a la vez que avanza el ciclo (17 meses
   de antigüedad media en 2002-03, unos 48 desde 2013), así que el satélite podría atribuir a la macro lo que es edad. Hay
-  que mirar el O/E por antigüedad antes de estimarlo y, si hay patrón, controlarlo con la antigüedad media de la cartera.
+  que mirar el O/E por antigüedad antes de estimarlo y, si hay patrón, controlarlo. En `dev` lo hay: decisión 67.
 - **Para la Fase 4:** en una proyección a varios años, la curva de PD de un préstamo no tendrá forma de pico. Con una
   cartera cerrada el efecto es menor cuanto más madura sea; con originación nueva simulada, el nivel de los primeros años
   sería poco fiable.
@@ -709,6 +710,26 @@ misma ejecución con `--mode dev` (carpeta local, no publicada). "pp" son puntos
   2006. Es un aviso, no un incumplimiento: A3 se mide en el test in-time y en el OOT normal, no en la CV (decisión 64).
 - **Consecuencia para la Fase 4:** que `ltv_indexed` ordene poco en 2018 no significa que su efecto haya desaparecido. Si un
   escenario baja los precios, los préstamos vuelven a los tramos altos, donde su coeficiente se estimó con la crisis.
+
+### El `Missing` de `ltv_indexed` es, en la práctica, "territorio sin índice"
+
+Consulta agregada `scripts/ltv_missing_by_state.py`, sobre el train de `current` en `full`. Aquí solo se copian las
+proporciones: la tabla tiene celdas pequeñas.
+
+- **Quiénes son:** el **88 %** de las filas es de Puerto Rico y el **9,5 %**, de Guam. El resto son casos sueltos, de menos de
+  10 préstamos cada uno. En total, el 0,37 % de las filas del segmento.
+- **Qué significa:** el tramo no recoge "dato ausente", sino "territorio sin índice en los ficheros de FHFA que usa el
+  proyecto" (SPEC_fase2 §2.3). El nulo es estructural y tiene una causa conocida, como el DTI de las Relief Refinance.
+- **Tasa:** 1,16 % frente al 0,71 % del segmento. El WoE del tramo (−0,49) mide el riesgo medio de esos territorios en
+  2002-2018, **no un efecto del LTV**: no se puede leer como si tuvieran un LTV alto.
+- **Consecuencia: no responden a los escenarios de precios.** Aunque el HPI caiga, siguen en `Missing`, con los mismos
+  puntos. En `current` es más grave, porque las otras tres variables son fijas desde la firma: su PD es **constante** en el
+  tiempo y en cualquier escenario. En `delinquent` solo la mueve `delinquency_months`.
+- **Para las Fases 3 y 4:** hay que decidir su tratamiento allí (`docs/contexto_fase3.md`). Pesan poco en el total, pero en
+  un satélite por estado Puerto Rico sería una serie propia, y en la Fase 4 su pérdida saldría infraestimada en un
+  escenario de caída de precios.
+- **Límite:** la composición por territorio se ha mirado en `current`. En `delinquent` la causa del nulo es la misma, pero sus
+  proporciones no se registran aquí.
 
 ## Decisiones al implementar la validación (§6 y §7)
 
@@ -756,6 +777,36 @@ Tomadas con el usuario el 2026-12-22, **antes de abrir el test in-time y el OOT*
 - **O/E por año de antigüedad:** ninguna scorecard incluye la edad del préstamo. Si el O/E cambia con ella, el satélite de
   la Fase 3 podría atribuir a la macro lo que es seasoning. **Límite:** edad y calendario van juntos (una edad pesa más en
   unos años que en otros), así que un patrón es un indicio, no una prueba.
+
+### 67. El seasoning se trata en el satélite, no en la scorecard
+**Descartado:** añadir `loan_age_months` a la scorecard de `current`; un factor de ajuste por edad sobre la PD de la Fase 2.
+
+Decidido con el usuario el 2026-12-22, tras ver el informe de `dev` y **antes de abrir el test in-time y el OOT**.
+
+- **Hallazgo** (`calibration_by_age.csv` de `dev`, train; carpeta local, no publicada):
+
+  | Año de antigüedad | 0 | 1 | 2 y siguientes |
+  |---|---|---|---|
+  | O/E `current` | 0,55 | 0,96 | 1,15-1,35 |
+  | O/E `delinquent` | 0,93 | 1,05 | 0,96-1,06 (1,15 en 10+, con 140 defaults) |
+
+- **Lectura:** en `current`, la PD casi duplica la tasa observada en el primer año y se queda corta desde el tercero. En
+  `delinquent` es plano: una vez en mora, lo que cuenta es la mora, no la edad.
+- **Por qué no lo corrige el total:** un logit con constante hace que el O/E del train sea 1 en conjunto. Lo que sobra en el
+  primer año se compensa con lo que falta después, y el O/E global no lo enseña.
+- **Orden y nivel son cosas distintas.** La antigüedad no mejora el orden: en `current`, añadirla baja el Gini medio de la CV
+  en todos los pasos del forward. Pero sí sesga el nivel. El forward elige por Gini, así que no podía detectarlo.
+- **Por qué no se toca la scorecard:** el proceso de selección se fijó antes de ver los resultados (decisiones 43, 44 y 60).
+  Meter ahora una variable que ese proceso rechazó sería elegir el modelo mirando el resultado.
+- **Qué se hará:** controlar la **composición por antigüedad** en el satélite de la Fase 3, con un planteamiento
+  edad-periodo-cohorte (SPEC_fase2 §12). Así, el cambio de O/E por una cartera que madura no se atribuye a la macro.
+- **Límites:**
+  - Las cifras son de la scorecard de `dev`, que tiene seis variables y no las cuatro de la definitiva. Hay que confirmar el
+    patrón con el `calibration_by_age.csv` de `full`.
+  - Edad, periodo y cosecha van juntos: parte del 0,55 puede venir de qué años y cosechas aportan préstamos jóvenes. Es un
+    indicio de seasoning, no su medida.
+- **Coste:** hasta la Fase 3, la PD de un préstamo al corriente no es fiable **por edad**. Le sobra a una cartera recién
+  originada y le falta a una madura.
 
 ### Detalles fijados al programar la validación
 - **Los folds no llevan PSI.** Cada fold tiene otros tramos y coeficientes; comparar sus grados con los del train final

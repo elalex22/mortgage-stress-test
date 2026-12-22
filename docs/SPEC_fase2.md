@@ -727,7 +727,9 @@ Las mismas reglas que la Fase 1 (SPEC §5.3 y §8.2):
 - **Ruido en `delinquent`:** los años de test de los folds tienen pocas filas, y 0,5 puntos de Gini pueden estar dentro
   del error muestral. La columna de folds en que mejora cada variable ayuda a juzgarlo.
 - **Sin antigüedad:** ninguna scorecard incluye `loan_age_months`. El envejecimiento solo actúa a través de `ltv_indexed`, y
-  el seasoning que quede va al O/E (§12; decisión 0002, "Lectura de los resultados en modo completo").
+  el seasoning que quede va al O/E (§12; decisión 0002, "Lectura de los resultados en modo completo"). **Sesga el nivel
+  por edad:** en `current`, el O/E del train es 0,55 en el año 0, 0,96 en el 1 y 1,15-1,35 desde el 2 (`dev`, por confirmar
+  con `full`); en `delinquent` es plano. La scorecard no se modifica; se trata en la Fase 3 (decisión 67).
 - **Gini decreciente:** en `current` baja del 62,6 % (fold de 2006) al 44,5 % (2018). La causa es una interpretación, no un
   resultado comprobado (misma sección de la 0002).
 - **Historial de git:** los CSV de binning anteriores a la decisión 63 permitirían despejar cinco celdas pequeñas si el
@@ -736,7 +738,10 @@ Las mismas reglas que la Fase 1 (SPEC §5.3 y §8.2):
 - **Cartera joven al principio** del desarrollo (17 meses de antigüedad media en 2002-03, SPEC §4.7).
 - **`is_disaster_delinquency`** no se usa como variable.
 - **Puerto Rico y territorios:** sin HPI ni clasificación judicial en la fuente, así que `ltv_indexed` y
-  `judicial_state` son nulos (categoría `Missing`) (§2.1, §2.5).
+  `judicial_state` son nulos (categoría `Missing`) (§2.1, §2.5). En `current`, el 88 % de las filas del `Missing` de
+  `ltv_indexed` es de Puerto Rico y el 9,5 %, de Guam: el tramo significa "territorio sin índice", no "dato ausente".
+  **Esos préstamos no responden a los escenarios de HPI** de las Fases 3 y 4; en `current`, su PD es constante. Su
+  tratamiento se decide allí (§12).
 - **Estados judiciales:** la clasificación es la práctica dominante en 2015 (§2.5); algunos estados admiten las dos
   vías y la ley puede haber cambiado después. Es una variable estructural, no un cálculo de plazos.
 - **Referencias regulatorias** por contrastar con las fuentes originales (§6.2).
@@ -1067,7 +1072,12 @@ o por estado. La Fase 2 entrega esa serie en `reports/pd_model/oe_by_quarter_{v}
 - El HPI puede entrar en el satélite, pero su coeficiente se interpreta como un efecto **adicional** al del LTV (por
   ejemplo, expectativas de precios), no como el efecto total.
 - **Antigüedad:** las scorecards no la incluyen (§9). La cartera madura a la vez que avanza el ciclo, así que antes de
-  estimar el satélite hay que mirar el O/E por antigüedad, para no atribuir a la macro un efecto de la edad.
+  estimar el satélite hay que mirar el O/E por antigüedad, para no atribuir a la macro un efecto de la edad. En `current` hay
+  patrón, así que **el satélite controlará la composición por antigüedad** (edad-periodo-cohorte, decisión 67). Edad,
+  periodo y cohorte no se pueden estimar libremente a la vez, porque `cohorte = periodo − edad`: la spec de la Fase 3 tiene
+  que decir qué restricción impone.
+- **Territorios sin HPI** (Puerto Rico, Guam): su `ltv_indexed` es nulo y no se mueve con el escenario (§9). La Fase 3 decide
+  su tratamiento antes de estimar.
 - **En la Fase 4:** `PD del escenario = PD_scorecard(con el LTV recalculado con el HPI del escenario) × ajuste del
   satélite (macro del escenario)`. El HPI del escenario entra por el LTV, y el satélite solo añade lo residual.
 - **Prueba prevista para la Fase 3:** en datos sintéticos donde el default depende solo del LTV indexado, un satélite
