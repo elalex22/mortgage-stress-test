@@ -36,7 +36,7 @@ la decisión 42). Toda la evidencia numérica es agregada (consultas del 2026-12
 | 45 | Monotonía | Obligatoria con forma a priori (13 numéricas); pico solo en la antigüedad; 5 numéricas excluidas |
 | 46 | Segmentación | Dos scorecards: al corriente y en mora en `t` |
 | 47 | Implementación | `optbinning` + `statsmodels`, con tests propios sobre sus resultados |
-| 48 | Retador | Un LightGBM único con restricciones monótonas |
+| 48 | Retador | Un LightGBM único con restricciones monótonas (**sustituida por la 68 y la 69**) |
 | 49 | Calibración | Media del ciclo, sin recalibrar, más escala maestra de 12 grados |
 | 50 | Aceptación | Bloquea un rojo en el test in-time o en el OOT normal (Gini, PSI) |
 | 51 | Variante `strict` | Se puntúa con el modelo de `main`; no se reentrena |
@@ -56,6 +56,11 @@ la decisión 42). Toda la evidencia numérica es agregada (consultas del 2026-12
 | 65 | Qué abre cada modo | `dev`: solo train y CV. Test in-time y OOT, solo con `full` y el modelo definitivo |
 | 66 | Error del Gini y O/E por antigüedad | Informativos; bootstrap de préstamos, 1.000 réplicas |
 | 67 | Seasoning | La scorecard no se modifica; se controla en el satélite de la Fase 3 (edad-periodo-cohorte) |
+| 68 | Variantes del retador | Por segmento: A (variables de la scorecard), B (las 24 candidatas) y, en `current`, C (B sin historial) |
+| 69 | Ajuste del retador | Sin monotonía; rejilla por Gini en CV, con el número de árboles dentro y sin early stopping |
+| 70 | Lectura del retador | Prerregistrada: dirime `current` en el OOT normal; 5 pp con el valor puntual, 0 con el intervalo |
+| 71 | Historial de mora en `current` | Hallazgo de proceso: IV 0 por el mínimo del 5 % de filas; B − C mide lo que aporta |
+| 72 | SHAP y score del retador | Librería `shap` para las interacciones; códigos desde 1; score a 3 decimales; Gini sin calibrar |
 
 ## Muestra y particiones
 
@@ -356,6 +361,9 @@ la decisión 42). Toda la evidencia numérica es agregada (consultas del 2026-12
 - **Coste:** dependencia pesada (OR-Tools, unos 100 MB).
 
 ### 48. Retador: un LightGBM único y monótono
+> **Sustituida el 2026-12-22 por las decisiones 68 (modelos por segmento), 69 (sin monotonía) y 72 (librería `shap`).** El
+> texto se conserva porque explica qué se perdía con cada opción.
+
 **Descartado:** LightGBM sin restricciones; dos LightGBM (monótono y libre).
 - **Único para los dos segmentos:** si iguala a las dos scorecards, la segmentación captó la interacción principal; si
   las supera claramente, queda señal sin usar.
@@ -860,7 +868,7 @@ resultado; **no cambia el veredicto, la ventana del OOT ni ningún umbral**. Cif
 - **Lectura:** el PSI baja cada año, y desde 2023 ninguno es rojo (2023 se queda justo en el límite). El Gini vuelve al nivel
   del train. 2021 (desde junio) y 2022 suman el 44 % de las filas en mora del OOT normal. Coincide con la cola de las
   moratorias.
-- **Hipótesis, NO comprobada:** el PSI rojo viene de préstamos que pasaron por una ayuda. Con ella pueden acumular meses de
+- **Hipótesis (confirmada después, con matices: ver "Resultado de la consulta"):** el PSI rojo viene de préstamos que pasaron por una ayuda. Con ella pueden acumular meses de
   mora sin contar como default en `main`, y eso los lleva a grados peores.
   - **A favor:** en 2021 la PD media es más alta que en el train (50,4 % frente al 32,6 %), que es la dirección esperada. En
     2021-06, la PD media de toda la cartera es del 1,63 % en `main` y del 0,58 % en `strict`, que excluye esos préstamos.
@@ -878,6 +886,52 @@ resultado; **no cambia el veredicto, la ventana del OOT ni ningún umbral**. Cif
   - *la debilita:* pesan poco, o el resto también se aleja del train en 2021-2022.
 - **En los dos casos el veredicto es el mismo.** Una causa conocida explica el fallo, no lo borra: el modelo se encontró con
   una cartera que no sabe tratar.
+
+#### Resultado de la consulta (2026-12-22): hipótesis confirmada, con un alcance limitado
+
+Ejecutada por el usuario. Las filas de cada año coinciden con las publicadas. **No cambia el veredicto.**
+
+| `delinquent`, OOT normal | 2021 (desde junio) | 2022 | 2023 | 2024 | 2025 | Train |
+|---|---|---|---|---|---|---|
+| Filas con ayuda, activa o pasada (%) | 72 | 44 | 28 | 20 | 19 | |
+| Filas con mora 2+ (%) | 67,8 | 40,0 | 27,0 | 21,9 | 21,8 | 19,0 |
+| PSI publicado | 1,507 (*) | 0,611 | 0,249 | 0,118 | 0,083 | |
+
+(*) Incluye 2021-03, que es de la moratoria.
+
+- **Se cumple el criterio fijado antes:** las ayudas pesan mucho en 2021-2022 y bajan a la vez que el PSI. En las filas en ayuda, el
+  82-92 % figura con mora 2+; en el resto, entre el 10,7 % y el 14,3 %.
+- **Mecanismo:** durante el forbearance el contador de mora sigue subiendo. Eso infla `delinquency_months`, la variable con más
+  recorrido de la scorecard (54 puntos entre 1 y 2+ meses, frente a 38 de `ltv_indexed`). Todas las filas con mora 2+ caen en el
+  grado 12: son el 37,9 % del OOT normal, frente al 19,0 % del train.
+- **Por qué sobreestima:** la ayuda protege del default, pero la PD solo ve la mora. En el grado 12, el O/E del OOT normal es 0,61. La
+  protección se midió en el OOT moratoria (O/E de 0,14 en ayuda); la consulta no mide defaults por grupo en el OOT normal.
+- **Es concept drift:** la variable cambia de significado. Con ayuda, "2 meses de mora" ya no indica el mismo riesgo. A la vez cambia
+  la composición de la cartera, que es lo que mide el PSI.
+
+**Cuánto del PSI explica.** El PSI se separa de forma exacta en dos partes: el cambio entre mora 1 y mora 2+, y el cambio de grado
+dentro de cada grupo. Calculado con `calibration_by_grade.csv` y los porcentajes de la tabla:
+
+| | OOT normal | 2022 | 2023 |
+|---|---|---|---|
+| Mora 1 frente a 2+ (la vía de las ayudas) | 0,180 | 0,22 | 0,04 |
+| Resto: préstamos con 1 mes de mora que cambian de grado | 0,176 | 0,39 | 0,21 |
+| PSI | 0,356 | 0,611 | 0,249 |
+
+- **Las ayudas explican la mitad del PSI del OOT normal.** Ninguna de las dos partes llega por sí sola al rojo (0,25); juntas, sí.
+- **La otra mitad va en sentido contrario:** el grado 11 pasa del 25,4 % al 7,3 % de las filas, porque los préstamos con un mes de
+  mora bajan al grado 10. Encaja con la explicación rival, la subida de los precios de la vivienda (`ltv_indexed`, CSI de 0,759).
+  Que sea el LTV y no el DTI es una inferencia: no se ha separado.
+- **Consecuencia:** corregir solo la lectura de la mora no habría bastado para dejar el PSI en verde.
+
+**Matices**
+- En 2024-2025 sigue habiendo un 19-20 % de filas con ayuda: programas posteriores a la COVID y desastres. No es solo una cola que
+  se agota.
+- En el resto, la mora 2+ es **menor** que en el train, no parecida. **Hipótesis, NO comprobada:** selección; quien empeora entra en un
+  programa de ayuda y sale de ese grupo.
+
+**Para la decisión de cierre:** `delinquency_months` debería leerse junto con el estado de ayuda. En la Fase 3, ver
+`docs/contexto_fase3.md`, entrada 3.
 
 ### Overlay: el forbearance actúa en sentidos opuestos
 
@@ -913,10 +967,171 @@ resultado; **no cambia el veredicto, la ventana del OOT ni ningún umbral**. Cif
 
 ### Qué queda pendiente
 
-1. Ejecutar la consulta de 2021-2022 y anotar el resultado aquí.
-2. El LightGBM, con el plan de la decisión 64.
-3. Con los dos resultados, una **decisión nueva** sobre qué hacer con el modelo rechazado antes de cerrar la fase
+1. ~~Ejecutar la consulta de 2021-2022 y anotar el resultado aquí.~~ Hecho: "Resultado de la consulta".
+2. El LightGBM, con el plan de la decisión 64, concretado en las decisiones 68-72.
+3. Con los dos resultados, una **decisión nueva** (incluido cómo leer la mora junto con el estado de ayuda) sobre qué hacer con el modelo rechazado antes de cerrar la fase
    (SPEC_fase2 §11.10).
+
+## Prerregistro del retador LightGBM (§5.2 y §7.6)
+
+Decisiones tomadas con el usuario el 2026-12-22, **antes de instalar LightGBM, de escribir su código y de entrenar nada**. El
+commit de esta sección lo acredita.
+
+**Qué se sabía al escribirlo.** El test in-time y el OOT ya se abrieron para las scorecards, y sus resultados están en la sección
+anterior. No son muestras vírgenes. Lo que se garantiza es otra cosa: **ninguna elección del retador (variables, rejilla, número
+de árboles, calibración) se basa en ellas**, y la regla de lectura se fija aquí. El resultado de la consulta sobre las ayudas en
+`delinquent` llegó con esta sección ya escrita y antes de su commit; no ha cambiado nada en ella.
+
+### 68. Variantes del retador, por segmento
+**Descartado:** un LightGBM único para los dos segmentos (decisión 48); quitar el historial de mora también de B.
+
+| Variante | Segmentos | Variables | Pregunta |
+|---|---|---|---|
+| A | los dos | Las de la scorecard (4 y 3) | ¿Gana otra forma con la misma información? |
+| C | `current` | Las 24 candidatas menos `max_delinquency_12m` y `months_delinquent_12m` | ¿Cuánto aporta el resto de variables? |
+| B | los dos | Las 24 candidatas de SPEC_fase2 §4.2 | ¿Cuánto da toda la información admisible? |
+
+- **Por qué por segmento:** A3 falla en `current`. Con un modelo por segmento, el retador y la scorecard se ajustan y se miden con
+  las mismas filas. **Coste:** ya no se prueba si la segmentación era acertada, que era el motivo del modelo único.
+- **Reparto de la ventaja de B** (S es la scorecard). En `current`:
+
+  ```
+  B − S  =  (A − S)  +  (C − A)                  +  (B − C)
+            forma       selección sin historial     historial de mora
+  ```
+
+  En `delinquent`: `(A − S) + (B − A)`. La suma es exacta, pero cada sumando depende del orden en que se añaden las variables: es
+  "lo que aporta por encima de lo anterior", no un efecto aislado.
+- **A recibe también `is_relief_refinance`.** La scorecard distingue el DTI nulo de una Relief Refinance (WoE 0, decisión 40) del
+  DTI nulo normal (`Missing`). En bruto, los dos son un nulo. Sin el indicador, A tendría menos información que la scorecard y la
+  comparación no sería limpia. La scorecard ya lo usa como regla, no como variable con coeficiente propio.
+- **B no usa F1-F3** (la spec lo limitaba a las que pasan F1-F2): esos filtros son parte de lo que se quiere medir. Sí respeta
+  `FORBIDDEN_PREDICTORS`.
+
+### 69. Sin monotonía, rejilla por Gini en CV y sin early stopping
+**Descartado:** restricciones monótonas (decisión 48); los dos modelos, libre y monótono; early stopping con el test de los folds.
+- **Sin restricciones monótonas.** Es la prueba más exigente de la forma: si ni un modelo libre gana, la forma no es el límite. Con
+  restricciones, un empate dejaría la duda de si limitaba la propia monotonía. **Coste:** puede aprender ruido o patrones sin
+  sentido económico y empeorar en el OOT. No importa que sea poco defendible: es un diagnóstico y no va a sustituir al campeón.
+- **Rejilla**, elegida por el Gini medio en los 5 `cv_selection_years`, el mismo criterio que el forward:
+
+  | | `current` | `delinquent` |
+  |---|---|---|
+  | `num_leaves` | 7, 31 | 4, 15 |
+  | `min_data_in_leaf` | 1.000, 5.000 | 100, 500 |
+  | Árboles | 50, 100, 200, 400, 800, 1.600 | igual |
+
+- **Distinta por segmento:** hojas de 1.000-5.000 filas no sirven en `delinquent`, cuyo train completo tiene 48.293 filas y el del
+  fold de 2006, unos pocos miles.
+- **El número de árboles es un hiperparámetro más.** Cada combinación se ajusta una vez con 1.600 árboles y se puntúa con los
+  primeros 50, 100, etc. El early stopping obligaría a separar otro trozo del train, también con 12 meses de margen, y usar el test
+  del fold lo contaminaría.
+- **Hasta 1.600 árboles** (pedido por el usuario): un retador corto de capacidad sesgaría la lectura hacia "información".
+- **`learning_rate` fijo en 0,05:** se compensa con el número de árboles, así que variarlo casi repetiría combinaciones.
+- **Empates:** el modelo más simple (menos hojas, más filas por hoja, menos árboles).
+- **Extremos de la rejilla.** Todo hiperparámetro que gane en un borde de su rango, por arriba o por abajo, se anota como hallazgo. La
+  rejilla **no se amplía** después de ver el resultado.
+  - Con solo dos valores, `num_leaves` y `min_data_in_leaf` caen siempre en un borde. Por eso se publica también cuánto Gini medio de
+    CV gana el valor elegido al contiguo, con los otros dos hiperparámetros fijos: 0,02 pp y 1 pp no significan lo mismo.
+  - **Límites de capacidad:** 1.600 árboles, el mayor `num_leaves` (31 y 15) y el menor `min_data_in_leaf` (1.000 y 100). Son los que
+    cuentan para la reserva de la decisión 70.
+- **Calibración isotónica** por variante y segmento, solo con los buckets [25, 30) (decisión 34). Los folds van sin calibrar.
+
+### 70. Cómo se lee la comparación
+Concreta el plan de la decisión 64, que daba los umbrales pero no la muestra ni si se leen con el valor puntual o el intervalo.
+
+**Dirime `current` en el OOT normal**, donde falla A3. Las dos diferencias, A − S y B − S, se leen por separado, con bootstrap
+**pareado** agrupado por préstamo (la misma extracción para los dos modelos). La regla se aplica en este orden:
+
+| Diferencia de Gini | A − S | B − S |
+|---|---|---|
+| 1. El intervalo al 95 % contiene el 0 | La forma no limita con esas variables | No hay más señal en las candidatas admisibles |
+| 2. Todo el intervalo por debajo de 0 | Retador peor: sobreajuste o deriva. No prueba nada sobre la información | Igual |
+| 3. Valor puntual > 5 pp | Límite en la forma | Límite en la forma, la selección o las dos |
+| 4. Resto | Las dos cosas en parte | Las dos cosas en parte |
+
+- **Puntual para los 5 pp,** como en A3: exigir que todo el intervalo los supere endurecería un umbral ya escrito.
+- **Reserva por capacidad:** si la variante eligió **algún** límite de capacidad (decisión 69), el caso 1 se publica con el aviso de que
+  el retador pudo quedarse corto y el empate no basta para concluir. La hereda la conclusión combinada que se apoye en ese empate.
+  - **Saldrá a menudo,** porque dos de los tres hiperparámetros solo tienen dos valores. La ganancia de CV publicada ayuda a juzgar si
+    importa. Es informativa: no se le pone umbral.
+  - **Con un borde simple no hay reserva:** al modelo no le faltó capacidad. Podría necesitar algo aún más simple, pero es poco
+    probable con 50 árboles y 4-7 hojas, y el hallazgo ya lo deja anotado.
+  - **Descartado:** aplicarla solo con 1.600 árboles. Un modelo con 31 hojas y 400 árboles también pudo quedarse corto.
+
+**Cómo se combinan las dos lecturas:**
+
+| A − S | B − S | Conclusión |
+|---|---|---|
+| ≈ 0 | ≈ 0 | **Información:** otro modelo con estos datos no lo arregla |
+| ≈ 0 | > 5 pp | **Proceso de tramos y selección:** el SFLLD tenía señal que la scorecard dejó fuera; B − C dice cuánta es historial |
+| > 5 pp | > 5 pp | **Forma,** y B − A dice si además falló la selección |
+| > 5 pp | ≈ 0 o peor | Forma según A; B se sobreajustó y no se interpreta |
+| Cualquier otra | | Mixto: se informa el reparto, sin forzar una conclusión |
+
+- **Un empate de A no prueba que falte información en el SFLLD:** solo que, con *esas* variables, la forma no limita. Para eso
+  tiene que empatar también B.
+- **"Información" es la admisible:** excluye las variables prohibidas y lo que el SFLLD no tiene (empleo, renta actual).
+- **Ganar no es aprobar.** Con +5 pp, el Gini sería del 57,4 %, por debajo del 60 % de A3. El informe dirá si B llega.
+- **Lo demás es apoyo y no dirime:** test in-time, `delinquent`, total, años sueltos y CV. Si el retador gana en el test in-time y no
+  en el OOT, se lee como una forma que no se mantiene en el tiempo.
+- **El campeón no cambia** (SPEC_fase2 §7.3), ni el veredicto, ni ningún umbral.
+
+**Qué se espera ver.** Son juicios anteriores a la ejecución, no resultados. En puntos de Gini:
+
+| Contraste | Test in-time | OOT normal | Por qué |
+|---|---|---|---|
+| A − S, `current` | +1 a +2 | 0 a +1,5 | 8 tramos ya recogen bien las curvas; queda la interacción FICO × LTV |
+| C − A, `current` | +1 a +3 | 0 a +2 | El forward descartó `sato`, la mejor del último paso, por aportar solo 0,34 pp |
+| B − C, `current` | +2 a +5 | +2 a +5 | Una mora reciente ya curada suele anticipar otra |
+| B − S, `current` | +4 a +9 | +2 a +7 | Suma aproximada de lo anterior |
+| A − S, `delinquent` | +1 a +3 | −1 a +2 | La scorecard solo separa la mora en 1 y 2 o más meses |
+
+- **Lectura esperada:** A, indistinguible de 0 o entre medias; B, entre medias o más de 5 pp por el historial. B no llega al 60 %.
+- **Menos ventaja en el OOT que en el test in-time.** Un modelo libre puede deducir la época combinando `loan_age_months`,
+  `upb_ratio` e `is_relief_refinance` (que no existe antes de 2009). Eso ayuda a ordenar entre años, no dentro de uno.
+- **No arreglará** el PSI de `delinquent`, que viene de la cartera, ni el O/E del OOT, que es el nivel del ciclo.
+- **SHAP:** en A de `current` dominarán FICO y LTV, y su par será el primero. En B, el historial puede salir **bajo** en |SHAP| medio
+  aunque aporte Gini: afecta a pocas filas y la media lo diluye. Por eso manda B − C.
+- **Contradiría lo esperado:** A − S > 5 pp, B − C ≈ 0 o B ≥ 60 %.
+
+**Disciplina.** `dev` usa solo train, CV y calibración. Después de `dev` solo se corrigen errores de código: ni rejilla, ni
+variables, ni reglas. `full` se ejecuta una vez, con el código commiteado. Si falla sin publicar nada (código distinto de 0), se
+corrige, se repite y se anota aquí.
+
+### 71. El historial de mora no pudo competir en `current`
+**Hallazgo de proceso, conocido antes de entrenar el retador.** No cambia la scorecard.
+- **Hecho:** en `current`, `max_delinquency_12m` y `months_delinquent_12m` salieron con un solo tramo, `(-inf, inf)`, e IV 0
+  (`binning_current.csv`). Cayeron por F1.
+- **Causa probable, NO comprobada:** casi todos los préstamos al corriente tienen un 0 en las dos, y el resto no llega al 5 % de las
+  filas que exige el binning numérico (`min_bin_size`). Sin un segundo tramo posible, el IV es 0 aunque haya señal.
+- **La decisión 55 ya corrigió esto** para las binarias y las categóricas: lo que estabiliza un WoE son los eventos, no la fracción de
+  filas. Tratadas como indicador binario ("alguna mora en 12 meses"), con 50 eventos y 10 préstamos como mínimo, probablemente
+  habrían tenido tramos propios. La regla no se extendió a las numéricas con una masa de ceros, y nadie lo vio en los filtros.
+- **Qué préstamos son:** los **curados**, al corriente en `t` pero con mora en los 12 meses anteriores.
+- **Consecuencia:** si B gana a A en `current`, una parte puede venir de ahí y no de la forma. **LGBM-C** la separa: B − C, con el
+  mismo bootstrap pareado, mide en puntos de Gini lo que aporta el historial.
+- **Por qué no se arregla ahora la scorecard:** ya se conoce su resultado en el OOT. Cambiarla en este momento sería elegir el modelo
+  mirando el test. Se decide después, junto con el resto (SPEC_fase2 §11.10).
+
+### 72. SHAP, códigos de las categóricas y score del retador
+**Descartado:** solo las contribuciones nativas de LightGBM (decisión 48); medir el Gini con la PD calibrada.
+- **Librería `shap`,** porque hacen falta interacciones y LightGBM no las calcula: su documentación (`docs/Parameters.rst`, etiqueta
+  v4.7.0, `predict_contrib`) remite a ese paquete. La importancia por variable sigue saliendo de `pred_contrib`. `shap` 0.54.1 ya no
+  depende de `numba`.
+- **Las categóricas se codifican desde 1.** `shap` 0.54.1 decide un corte categórico con `1 << (código − 1)`
+  (`shap/cext/tree_shap.h`, líneas 155-158). El código 0 daría un desplazamiento negativo e interacciones erróneas sin avisar.
+- **Comprobación en cada ejecución:** las interacciones de cada variable tienen que sumar su SHAP nativo. Si no, error.
+- **Submuestra fija del train:** 20.000 filas para la importancia y 2.000 para las interacciones, más costosas. Con el train no se lee
+  el test.
+- **Gini y KS, con el score sin calibrar.** La isotónica es una escalera: crea empates y restaría Gini al retador por un motivo ajeno
+  a cómo ordena. El O/E, el Brier, los grados y el PSI usan la PD calibrada.
+- **Score redondeado a 3 decimales de log-odds.** La scorecard toma pocos valores y LightGBM, casi uno por fila (unos 17 millones):
+  cada bloque del bootstrap ocuparía más de 4 GB. Un test exige que el Gini no cambie más de 0,01 pp.
+- **Límite de LightGBM con los nulos:** si una columna no tenía nulos al ajustar, un nulo al puntuar se trata como un 0. Se cuentan
+  las filas afectadas y se publican como hallazgo.
+- **Las versiones** citadas se han consultado en la documentación y el código publicados, sin instalar los paquetes. Al instalarlos
+  se repite la comprobación y se citan fichero y línea.
 
 ## Detalles fijados al redactar
 

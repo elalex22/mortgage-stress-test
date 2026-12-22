@@ -1,7 +1,7 @@
 # Especificación de la Fase 2: modelo de PD a 12 meses
 
 Este documento dice **qué** debe hacer la Fase 2 y cómo se comprueba. El **porqué** de cada decisión está en
-[decisions/0002-modelo-pd.md](decisions/0002-modelo-pd.md) (decisiones 31 a 66, que continúan la numeración de la
+[decisions/0002-modelo-pd.md](decisions/0002-modelo-pd.md) (decisiones 31 a 72, que continúan la numeración de la
 [0001](decisions/0001-definicion-default-y-poblacion.md)). La tabla de entrada y el target son los de
 [SPEC.md](SPEC.md) (Fase 1); aquí no se redefinen.
 
@@ -13,7 +13,7 @@ Cifras de tamaño: consultas agregadas sobre la tabla `main` de la Fase 1 (vinta
 **Objetivo.** Estimar, para cada préstamo y snapshot, la probabilidad de default en los 12 meses siguientes
 (`default_12m`), con:
 - un **modelo campeón** interpretable: dos scorecards logísticas con WoE, una por segmento de mora (§5.1);
-- un **modelo retador**: un gradient boosting (LightGBM) con restricciones monótonas (§5.2);
+- un **modelo retador** de diagnóstico: un gradient boosting (LightGBM) por segmento, sin restricciones monótonas (§5.2);
 
 y validarlos como lo haría un equipo de validación de riesgos: discriminación, calibración y estabilidad medidas por
 separado, dentro y fuera de tiempo, con un veredicto de aceptación explícito (§7).
@@ -213,7 +213,7 @@ hash_bucket = int(sha256(loan_id en UTF-8).hexdigest()[:8], 16) mod 100
 
 | Rol | Buckets (`full`) | Buckets (`dev`) | Uso |
 |---|---|---|---|
-| `train` | [0, 25) | [0, 5) | Binning, selección, ajuste de ambos modelos, CV temporal |
+| `train` | [0, 25) | [0, 5) | Binning, selección, ajuste de todos los modelos, CV temporal y submuestra de SHAP |
 | `calibration` | [25, 30) | [25, 26) | Solo la calibración isotónica del LightGBM (§6.3) |
 | `test` | [30, 50) | [30, 34) | Test in-time: no se usa para ninguna decisión |
 | (resto) | [50, 100) | | Solo en el OOT y en la puntuación final |
@@ -492,19 +492,34 @@ score  = offset − factor × (β0 + Σ βj × WoEj)
 Los puntos de cada tramo se reparten así: `−factor × (βj × WoEj + β0 / k) + offset / k`, con `k` variables. Más
 puntos = menos riesgo. No se redondean a enteros en los JSON (12 decimales), para que su suma sea el score.
 
-### 5.2 Retador: LightGBM (decisión 48)
+### 5.2 Retador: LightGBM (decisiones 68, 69, 71 y 72)
 
-- **Un único modelo para los dos segmentos.** Si iguala o supera a las dos scorecards, se sabe si la segmentación
-  captó la interacción principal o si queda señal sin usar.
-- **Variables en bruto**, no WoE: las candidatas de §4.2 que pasan F1-F2 en algún segmento, más `segment`. Los nulos
-  se tratan de forma nativa (LightGBM elige hacia qué rama van). El DTI de las Relief Refinance va como nulo; el
-  modelo puede separarlo con `is_relief_refinance`.
-- **Restricciones monótonas** (`monotone_constraints`) iguales a las formas de §4.2 (`+1` creciente, `−1`
-  decreciente; `0` en categóricas y en `loan_age_months`, porque LightGBM no admite la forma de pico).
-- **Ajuste:** con los buckets `train`; early stopping con los folds de selección de §3.3; rejilla pequeña:
-  `num_leaves` ∈ {31, 63}, `learning_rate` ∈ {0,05, 0,1}, `min_data_in_leaf` ∈ {1.000, 5.000}; resto de parámetros
-  fijos en configs/. `min_data_in_leaf` grande evita hojas que describan pocos préstamos.
-- **Explicabilidad:** contribuciones SHAP con `predict(..., pred_contrib=True)` de LightGBM, sin la librería `shap`.
+**Para qué sirve.** Es un diagnóstico: dice si la scorecard está limitada por su forma o por la información (§7.6). No sustituye al
+campeón.
+
+**Variantes,** ajustadas por segmento con los buckets `train`:
+
+| Variante | Segmentos | Variables |
+|---|---|---|
+| A | `current`, `delinquent` | Las de la scorecard de `models/`, más `is_relief_refinance` si alguna usa la regla neutra del DTI |
+| B | `current`, `delinquent` | Las 24 candidatas de §4.2, sin aplicar F1-F3 |
+| C | `current` | Las de B sin `challenger.history_variables` (`max_delinquency_12m`, `months_delinquent_12m`) |
+
+- **Matriz de entrada:** variables en bruto, no WoE. Numéricas tal cual; binarias como 0/1; las categóricas de `binning.categorical`,
+  nativas y codificadas **desde 1**. Los nulos y las categorías no vistas en el train van como `NaN`: nunca se imputa. Una variable de
+  `FORBIDDEN_PREDICTORS` es un error.
+- **Sin restricciones monótonas.** Sin muestreo de filas ni de columnas.
+- **Rejilla por segmento** (configs/): `num_leaves` × `min_data_in_leaf`, con `learning_rate` fijo. Cada combinación se ajusta una vez
+  por fold con el máximo de árboles, y se mide con los primeros 50, 100, 200, 400, 800 y 1.600. Gana el mayor **Gini medio en los folds
+  de selección** (§3.3); los empates, para el modelo más simple. No hay early stopping.
+- **Extremos:** todo hiperparámetro elegido en un borde de su rango, por arriba o por abajo, se anota como hallazgo. Se publica con
+  cuánto Gini medio de CV gana al valor contiguo, con los otros dos fijos en lo elegido. La rejilla no se amplía.
+- **Límite de capacidad:** son los bordes que limitan la complejidad: el máximo de árboles, el mayor `num_leaves` y el menor
+  `min_data_in_leaf`. Basta uno para que la lectura de §7.6 lleve reserva.
+- **Modelo final:** los hiperparámetros elegidos, ajustados con todo el `train`.
+- **Nada del test in-time ni del OOT** entra en el ajuste, la rejilla o la calibración. El comando que entrena no lee esas filas.
+- **SHAP** sobre una submuestra fija del `train`: importancia media |SHAP| con `pred_contrib` de LightGBM, y pares con mayor
+  interacción media con la librería `shap`. Las interacciones de cada variable deben sumar su SHAP; si no, error (código 1).
 - **Determinismo:** `seed`, `deterministic = true` y `num_threads` fijos en configs/.
 
 ## 6. Calibración, escala maestra y overlay
@@ -529,9 +544,13 @@ las hipotecas minoristas en Basilea III final (**por contrastar con el texto**).
 
 ### 6.3 Calibración del LightGBM
 
-Regresión isotónica (`scikit-learn`, `IsotonicRegression`, `out_of_bounds="clip"`) ajustada sobre las predicciones
-del modelo en los buckets `calibration` del desarrollo. **No se usa el test in-time** para calibrar: sus métricas
+Una regresión isotónica por variante y segmento (`scikit-learn`, `IsotonicRegression`, `out_of_bounds="clip"`), ajustada sobre el
+log-odds del modelo en los buckets `calibration` del desarrollo. **No se usa el test in-time** para calibrar: sus métricas
 dejarían de ser fuera de muestra (decisión 34).
+
+- **Gini y KS, con el score sin calibrar** (la isotónica crea empates); **O/E, Brier, grados y PSI, con la PD calibrada**
+  (decisión 72).
+- **Los folds de la CV van sin calibrar.** Tampoco llevan PSI, como los de la scorecard (§7.1).
 
 ### 6.4 Overlay de la moratoria (decisión 41)
 
@@ -612,14 +631,13 @@ disponible o la forma del modelo. El umbral no se baja.
 - Cualquier rojo en el **OOT moratoria**: la moratoria cambió el comportamiento; se cuantifica con el overlay (§6.4).
 - Los rojos de calibración en el OOT normal: la Fase 3 corrige el nivel con el satélite sobre el O/E (§12).
 
-**Retador.** Si el LightGBM supera a la scorecard en más de 5 pp de Gini (test in-time u OOT normal, por segmento o
-total), el informe lo marca como **hallazgo** e investiga de dónde viene la diferencia (SHAP, interacciones). No
-cambia el campeón: la scorecard sigue siéndolo por interpretabilidad.
+**Retador.** Si LGBM-A o LGBM-B superan a la scorecard en más de 5 pp de Gini (test in-time u OOT normal, por segmento o total), el
+informe lo marca como **hallazgo**. Cómo se interpreta está en §7.6. No cambia el veredicto ni el campeón.
 
 `uv run python -m mortgage_stress_test.pd.validate [--mode {dev,full}]` devuelve **0 siempre que publica el informe**, con
 el modelo aceptado o rechazado: un rechazo es un resultado, no un error de ejecución (decisión 64). Devuelve 1 si el
-binning o el logit de un fold no se pueden ajustar y 2 si falta una entrada o el modelo no es el definitivo; en los dos
-casos no escribe nada. El modo `dev` solo usa el train y la CV, y su informe dice "sin veredicto" (decisión 65).
+binning, el logit o el retador de un fold no se pueden ajustar y 2 si falta una entrada (también el retador) o algún modelo no es
+el definitivo; en los dos casos no escribe nada. El modo `dev` solo usa el train y la CV, y su informe dice "sin veredicto" (decisión 65).
 
 ### 7.4 Variante `strict` (decisión 51)
 
@@ -633,6 +651,34 @@ La scorecard estimada con el desarrollo 2002-2018 queda **congelada** y es la qu
 reestima con el OOT. La reestimación con 2002-2024, para medir la estabilidad de los coeficientes, queda como
 trabajo futuro.
 
+### 7.6 Lectura del retador (decisión 70, fijada antes de entrenarlo)
+
+**Comparación.** Las métricas de §7.1 se calculan para cada modelo en las mismas muestras. La diferencia de Gini lleva un bootstrap
+**pareado** por préstamo: en cada réplica, la misma extracción para los dos modelos. Se publican A − S, B − S y B − A en todas las
+muestras y, en `current`, C − A y B − C (S es la scorecard). El total de la cartera no incluye C.
+
+**Dirime `current` en el OOT normal.** A − S y B − S se leen por separado, en este orden:
+1. el intervalo al 95 % contiene el 0: **indistinguible**;
+2. todo el intervalo por debajo de 0: **retador peor**;
+3. valor puntual > `challenger_gap_pp` (5 pp): **supera el umbral**;
+4. resto: **entre medias**.
+
+| A − S | B − S | Conclusión |
+|---|---|---|
+| indistinguible | indistinguible | Límite en la **información** admisible |
+| indistinguible | supera | Límite en el **proceso de tramos y selección**; B − C dice cuánto es historial de mora |
+| supera | supera | Límite en la **forma**; B − A dice si además falla la selección |
+| supera | indistinguible o peor | **Forma** según A; B no se interpreta |
+| cualquier otra | | **Mixto** |
+
+- **Reserva por capacidad:** si la variante eligió algún límite de capacidad (§5.2), "indistinguible" se publica con la reserva de que
+  el retador pudo quedarse corto y de que el empate no basta para concluir. La conclusión combinada que se apoye en ese empate la
+  hereda. Al lado va la ganancia de CV de cada límite, que ayuda a juzgar si importa; es informativa y no tiene umbral.
+- Si gana un borde simple (pocos árboles, pocas hojas u hojas grandes), no hay reserva, solo el hallazgo.
+- El informe dice también si el Gini de B llega al mínimo de A3. Ganar a la scorecard no es aprobar.
+- El resto de muestras y segmentos es apoyo y no dirime.
+- Las expectativas escritas antes de ejecutar están en la decisión 70. El informe pone al lado lo observado.
+
 ## 8. Salidas
 
 ### 8.1 Comandos
@@ -641,8 +687,9 @@ trabajo futuro.
 |---|---|
 | `uv run python -m mortgage_stress_test.pd.external [--refresh]` | Descarga el HPI y el PMMS a `data/external/` |
 | `uv run python -m mortgage_stress_test.pd.features --variant {main,strict}` | Tabla de variables (§2.6) y contraste con el ELTV |
-| `uv run python -m mortgage_stress_test.pd.train [--mode {dev,full}]` | Binning, filtros, selección, scorecards, LightGBM e isotónica (con `main`). Se construye por etapas: hoy hace el binning, los filtros, el forward y las scorecards (§4.2-§5.1) de los dos segmentos. Códigos: 0 publica, 1 un binning o una scorecard no cumple la spec, 2 falta una entrada (y no escribe nada) |
-| `uv run python -m mortgage_stress_test.pd.validate [--mode {dev,full}]` | Métricas, semáforo, veredicto, figuras e informe. `dev`: solo train y CV, sin veredicto. Códigos en §7.3 |
+| `uv run python -m mortgage_stress_test.pd.train [--mode {dev,full}]` | Binning, filtros, forward y scorecards (§4.2-§5.1) de los dos segmentos, con `main`. Códigos: 0 publica, 1 un binning o una scorecard no cumple la spec, 2 falta una entrada (y no escribe nada) |
+| `uv run python -m mortgage_stress_test.pd.train_challenger [--mode {dev,full}]` | Rejilla, ajuste, isotónica y SHAP del retador (§5.2). Va aparte para no reajustar las scorecards, que lee y comprueba como `pd.validate`. Solo lee `train` y `calibration`, en los dos modos. Códigos: 0 publica, 1 un ajuste falla o SHAP no cuadra, 2 falta una entrada o la scorecard no es la definitiva |
+| `uv run python -m mortgage_stress_test.pd.validate [--mode {dev,full}]` | Métricas de todos los modelos, comparación con el retador, semáforo, veredicto, figuras e informe. `dev`: solo train y CV, sin veredicto. Códigos en §7.3 |
 | `uv run python -m mortgage_stress_test.pd.score --variant {main,strict}` | PD de toda la tabla 2002-2025 |
 
 `--mode` sustituye a `sampling.mode` solo en esa ejecución; sin la opción manda el YAML, que se queda en `full`.
@@ -655,8 +702,13 @@ Todos aceptan `--config` (por defecto `configs/phase2.yaml`). Código en el subp
 |---|---|---|
 | `data/external/...` | Series descargadas | No (`/data/`) |
 | `data/processed/features/variant={v}/data.parquet` | Tabla de variables | No |
-| `data/processed/pd_scores/variant={v}/data.parquet` | `loan_id`, `snapshot_date`, `segment`, `split`, `pd_scorecard`, `score_points`, `grade`, `pd_challenger` | No |
-| `models/challenger_lgbm.txt`, `models/challenger_isotonic.json` | Retador y su calibración | No: sus hojas podrían describir pocos préstamos. Se añade `/models/` a `.gitignore` |
+| `data/processed/pd_scores/variant={v}/data.parquet` | `loan_id`, `snapshot_date`, `segment`, `split`, `pd_scorecard`, `score_points`, `grade`, `pd_challenger` (la variante se decide con `pd.score`) | No |
+| `models/challenger_{variante}_{segment}.txt` y `..._isotonic.json` | Cada LightGBM y su calibración (`models/dev/` con el modo `dev`) | No: sus hojas y escalones pueden describir pocos préstamos |
+| `reports/pd_model/challenger_models.json` | Variables, hiperparámetros, versiones y SHA-256 de los ficheros de `models/`. `pd.validate` exige que coincidan | Sí (sin recuentos) |
+| `reports/pd_model/challenger_grid.csv` | Gini medio y por fold de cada combinación de la rejilla, y la elegida. La ganancia frente al valor contiguo sale de aquí | Sí (sin recuentos) |
+| `reports/pd_model/challenger_shap.csv`, `challenger_interactions.csv` | \|SHAP\| medio por variable y los 10 pares con mayor interacción media, por variante y segmento | Sí (medias de la submuestra) |
+| `reports/pd_model/challenger_summary.md` | Para leer: variables, rejilla, SHAP y hallazgos | Sí |
+| `reports/pd_model/model_comparison.csv` | Diferencias de Gini de §7.6 por muestra y segmento, con error estándar e intervalo pareados y la lectura donde dirime | Sí, con `disclosure` |
 | `reports/pd_model/scorecard_{segment}.json` | Tramos, WoE, coeficientes, errores estándar, puntos por tramo y escala maestra. Oculta WoE y puntos en los tramos que oculte `binning_{segment}.csv` | Sí, con `disclosure` |
 | `models/scorecard_{segment}.json` | La misma scorecard, siempre completa y con toda la precisión, para `pd.score` (`models/dev/` con el modo `dev`) | No (`/models/`, decisión 63) |
 | `reports/pd_model/scorecard_summary.md` | Para leer: recorrido del forward, motivo de parada, coeficientes, puntos por tramo y hallazgos | Sí, con `disclosure` |
@@ -667,7 +719,7 @@ Todos aceptan `--config` (por defecto `configs/phase2.yaml`). Código en el subp
 | `reports/pd_model/binning_summary.md` | Modo, versión de `optbinning`, convención del WoE, embudo de filtros por segmento y hallazgos (obligatoria que no pasaría un filtro, Missing fusionado, estado del solver) | Sí, con `disclosure` |
 | `reports/pd_model/dev/` | Las mismas salidas con `sampling.mode: dev` | No (`.gitignore`): se publica `full` |
 | `reports/pd_model/variable_selection_{segment}.csv` | Recorrido del forward y descartes por F4-F5 | Sí |
-| `reports/pd_model/metrics.csv` | Todas las métricas de §7.1 por modelo (`model`), segmento y muestra, con el error estándar y el intervalo del Gini y de su caída | Sí, con `disclosure` |
+| `reports/pd_model/metrics.csv` | Todas las métricas de §7.1 por modelo (`model`: `scorecard`, `lgbm_a`, `lgbm_b`, `lgbm_c`), segmento y muestra, con el error estándar y el intervalo del Gini y de su caída | Sí, con `disclosure` |
 | `reports/pd_model/verdict.csv` | Una fila por comprobación de A1-A3: muestra, segmento, medida, grado, valor, límite y si se cumple (solo `full`). El valor se oculta si la tabla de grados oculta sus recuentos | Sí |
 | `reports/pd_model/calibration_by_year.csv`, `calibration_by_grade.csv`, `calibration_by_age.csv` | PD media, tasa, O/E y color; por grado, además Jeffreys; por antigüedad, sin color | Sí, con `disclosure` |
 | `reports/pd_model/csi.csv` | CSI de cada variable del modelo por muestra (solo `full`) | Sí (sin recuentos) |
@@ -680,12 +732,13 @@ Todos aceptan `--config` (por defecto `configs/phase2.yaml`). Código en el subp
 
 | Fichero | Contenido |
 |---|---|
-| `gini_by_year.png` | Gini de cada fold de CV, del test in-time y de cada año del OOT, por segmento; campeón frente a retador |
+| `gini_by_year.png` | Gini de la scorecard en cada fold de CV y cada año del OOT, por segmento |
 | `calibration_by_year.png` | PD media y tasa observada por año de snapshot (CV y OOT), con la crisis y la moratoria sombreadas |
 | `calibration_by_grade.png` | PD del grado frente a tasa observada, en el test in-time y el OOT normal |
 | `woe_{segment}.png` | WoE por tramo de cada variable seleccionada |
 | `score_distribution.png` | Distribución por grado: train, test in-time, OOT moratoria y OOT normal (PSI) |
-| `challenger_shap.png` | Importancia media \|SHAP\| del LightGBM |
+| `challenger_shap.png` | Importancia media \|SHAP\| de cada variante, por segmento |
+| `challenger_gap.png` | Diferencia de Gini de cada variante frente a la scorecard, con su intervalo, por muestra y segmento |
 | `eltv_check.png` | Media del ELTV por decil de `ltv_indexed` y año, desde 2017 |
 | `strict_vs_main_oot.png` | Tasa observada en `main` y `strict` y PD media, por trimestre del OOT |
 
@@ -698,7 +751,7 @@ Todos aceptan `--config` (por defecto `configs/phase2.yaml`). Código en el subp
 4. Modelo: coeficientes, errores estándar agrupados, VIF y puntos.
 5. Discriminación, calibración y estabilidad por muestra y segmento.
 6. Calibración por año: la evidencia para la Fase 3.
-7. Retador: comparación y hallazgos.
+7. Retador: comparación, lectura de §7.6 y hallazgos.
 8. Overlay de la moratoria y sensibilidad `strict`.
 9. Limitaciones (§9) y trabajo futuro.
 
@@ -734,6 +787,15 @@ Las mismas reglas que la Fase 1 (SPEC §5.3 y §8.2):
   repite; en `delinquent` es casi plano. La scorecard no se modifica; se trata en la Fase 3 (decisión 67).
 - **Scorecards rechazadas (A2 y A3):** en el OOT normal, el Gini de `current` es del 52,4 % y el PSI de `delinquent`, 0,356.
   A1 cumple. Interpretación y pendientes: decisión 0002, "Lectura de la validación en modo completo".
+- **La mora no significa lo mismo con ayuda:** en forbearance el contador sigue subiendo, así que `delinquency_months` lleva esas filas
+  al grado 12 aunque la ayuda las proteja del default. Explica la mitad del PSI de `delinquent` en el OOT normal.
+- **Historial de mora sin aprovechar en `current`:** `max_delinquency_12m` y `months_delinquent_12m` quedaron en un solo tramo, con IV
+  0, probablemente por el 5 % de filas mínimo de las numéricas. No demuestra falta de señal. LGBM-C mide lo que aportan (decisión 71).
+- **El retador no es un benchmark limpio de época:** el test in-time y el OOT ya se habían abierto para las scorecards. Ninguna elección
+  del retador se basa en ellos (decisión 70). Un modelo libre puede deducir la época combinando variables permitidas (antigüedad,
+  `upb_ratio`, Relief Refinance), así que su ventaja en el test in-time es optimista.
+- **SHAP describe la predicción, no el Gini:** diluye las variables que afectan a pocas filas y reparte el mérito entre las
+  correlacionadas (`orig_ltv`, `orig_cltv`, `ltv_indexed`).
 - **Gini decreciente:** en `current` baja del 62,6 % (fold de 2006) al 44,5 % (2018). La causa es una interpretación, no un
   resultado comprobado (misma sección de la 0002).
 - **Historial de git:** los CSV de binning anteriores a la decisión 63 permitirían despejar cinco celdas pequeñas si el
@@ -817,11 +879,16 @@ selection:
     loan_age_months: "composición: cartera inmadura en 2002-2004 ..."
     upb_ratio: "composición: ..."
 
-challenger:
+challenger:                              # §5.2; la rejilla no se amplía tras ver el resultado (decisión 69)
   seed: 42
-  num_threads: 8
-  grid: {num_leaves: [31, 63], learning_rate: [0.05, 0.1], min_data_in_leaf: [1000, 5000]}
-  early_stopping_rounds: 50
+  num_threads: 6                         # núcleos físicos, no hilos
+  learning_rate: 0.05
+  trees: [50, 100, 200, 400, 800, 1600]  # se ajusta el máximo una vez y se evalúan los prefijos
+  grid:
+    current: {num_leaves: [7, 31], min_data_in_leaf: [1000, 5000]}
+    delinquent: {num_leaves: [4, 15], min_data_in_leaf: [100, 500]}
+  history_variables: [max_delinquency_12m, months_delinquent_12m]   # B menos estas = C (decisión 71)
+  shap: {rows: 20000, interaction_rows: 2000, top_pairs: 10}        # submuestra fija del train
 
 scorecard_points: {base_points: 600, base_odds: 50, pdo: 20}
 
@@ -843,13 +910,14 @@ variable numérica candidata tiene una forma en `trends`, y solo `loan_age_month
 está en dos listas de `binning` y ninguna es una columna prohibida (§4.1, §4.2); cada fold de CV tiene train dentro
 del desarrollo; los límites de la
 escala maestra son crecientes y terminan en 1; las variables obligatorias están entre las candidatas;
-`judicial_states` está contenida en `classified_states`.
+`judicial_states` está contenida en `classified_states`; las listas del retador no están vacías ni tienen repetidos, hay una rejilla por
+segmento y `history_variables` son candidatas.
 
 ## 11. Criterios de aceptación y tests
 
 Un test por regla, **siempre con fixtures sintéticos** (CLAUDE.md). Los que tarden más de ~1 s llevan
 `@pytest.mark.slow`. Ficheros previstos: `tests/test_pd_config.py`, `test_pd_external.py`, `test_pd_features.py`,
-`test_pd_sampling.py`, `test_pd_binning.py`, `test_pd_selection.py`, `test_pd_models.py`, `test_pd_validation.py` y
+`test_pd_sampling.py`, `test_pd_binning.py`, `test_pd_selection.py`, `test_pd_models.py`, `test_pd_challenger.py`, `test_pd_validation.py` y
 `test_pd_reports.py`. Ningún test descarga nada: las series externas son fixtures.
 
 ### 11.1 Configuración (`test_pd_config.py`)
@@ -975,13 +1043,33 @@ el Gini de ese fold es el del modelo sin ella (decisión 61); empates por nombre
 | K04 | Puntos | Odds 50:1 → 600; odds 100:1 → 620 |
 | K05 | Suma de los puntos de los tramos | Igual al score de la fórmula |
 | K06 | Isotónica | Monótona, en [0, 1] y ajustada solo con `calibration` |
-| K07 | LightGBM con restricción creciente | La PD no baja al subir la variable, con el resto fijo |
+| K07 | LightGBM con una relación en U | La recoge: no hay restricción monótona (decisión 69) |
 | K08 | Dos entrenamientos con la misma configuración | Modelos y predicciones idénticos |
 
 Además: los coeficientes de `scikit-learn` con `alpha=0.0` coinciden con los de `statsmodels` (1e-6) y con `alpha=1.0`
 no; el error agrupado coincide con el sándwich calculado a mano; p > 0,05 → hallazgo y la variable se queda; signo
 incorrecto, VIF ≥ 5 o falta de convergencia → error; una scorecard guardada en `models/` y leída da la misma PD (1e-9), con
-Missing fusionado, Relief Refinance y categorías no vistas. K06-K08 llegan con el retador.
+Missing fusionado, Relief Refinance y categorías no vistas. K06-K08 están en `test_pd_challenger.py` (§11.7b).
+
+### 11.7b Retador (`test_pd_challenger.py`)
+
+| ID | Caso | Esperado |
+|---|---|---|
+| L01 | Categóricas, nulos y una categoría no vista | Códigos desde 1; `NaN` en los dos últimos casos |
+| L02 | Variables de A, B y C | A incluye `is_relief_refinance`; C no tiene historial y no existe en `delinquent`; una prohibida es un error |
+| L03 | Cambiar las filas de calibración, test y OOT | Ni la rejilla ni los árboles cambian; `train_challenger` no lee el test ni el OOT |
+| L04 | Cambiar el año de test de un fold | El modelo de ese fold no cambia |
+| L05 | Gini por prefijos de árboles | Igual que ajustar un modelo con ese número de árboles |
+| L06 | Empate en la rejilla; cada hiperparámetro en cada borde; un valor interior | Gana el modelo más simple; hallazgo en todos los bordes, con su ganancia frente al valor contiguo; ninguno en el interior. Solo los tres límites de capacidad activan la reserva |
+| L07 | Default con interacción pura entre dos variables | A supera a la scorecard y SHAP pone ese par el primero |
+| L08 | Señal solo en una variable con < 5 % de filas distintas de 0 | Un solo tramo en la scorecard y B − C > 0 |
+| L09 | Suma de interacciones, con categóricas y nulos | Igual al SHAP nativo; con el código 0 simulado, error |
+| L10 | Un modelo comparado consigo mismo | Diferencia y error estándar 0 |
+| L11 | Bootstrap pareado | Error menor que sin parear; `(A − S) + (C − A) + (B − C) = B − S` en cada réplica |
+| L12 | Lectura de §7.6 | Los cuatro casos, sus bordes (5 pp exactos: entre medias), la tabla combinada y la reserva: con cada límite de capacidad por separado, y no con los bordes simples |
+| L13 | Score a 3 decimales frente al exacto | El Gini cambia < 0,01 pp |
+| L14 | Validación con y sin retador | Las filas de la scorecard en `metrics.csv` y `verdict.csv` son idénticas |
+| L15 | SHA-256 distinto, o falta un modelo | Código 2 y nada escrito |
 
 ### 11.8 Métricas y veredicto (`test_pd_validation.py`)
 
@@ -997,7 +1085,7 @@ Missing fusionado, Relief Refinance y categorías no vistas. K06-K08 llegan con 
 | V08 | Rojo de calibración solo en 2008 y en el OOT moratoria | Aceptado; ambos listados como evidencia |
 | V09 | Rojo de PSI en el OOT normal | Rechazado (A2) |
 | V10 | Gini 0,58 en `current` (test in-time u OOT normal) | Rechazado (A3), con el intervalo y el plan de análisis; código 0. Con 0,58 solo en la CV, no |
-| V11 | Retador 6 pp por encima | Aceptado, con hallazgo |
+| V11 | Retador 6 pp por encima | El veredicto no cambia; hallazgo |
 | V12 | Overlay: 30 defaults y PD sumada 300 en forbearance | 0,1 |
 | V13 | Bootstrap con cada préstamo repetido 4 veces | El error por préstamos no cambia; el de remuestrear filas sale cerca de la mitad |
 | V14 | Bootstrap con la misma semilla y con otra | Idéntico; distinto |
@@ -1005,7 +1093,7 @@ Missing fusionado, Relief Refinance y categorías no vistas. K06-K08 llegan con 
 | V16 | Modo `dev`, cambiando las filas del test in-time y del OOT | Ninguna salida cambia; "sin veredicto" |
 | V17 | Modo `full` con el JSON de `models/` distinto del publicado | Código 2 y nada escrito |
 
-V11 llega con el retador.
+V11 llega con el retador, y V16 y V17 se amplían a sus ficheros.
 
 ### 11.9 Informes (`test_pd_reports.py`)
 

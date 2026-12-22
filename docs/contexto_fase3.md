@@ -29,6 +29,14 @@ que queda abierto.
   0,42.
 - **No contar el periodo dos veces:** el O/E en forbearance ya incluye el efecto del periodo que estimará el satélite.
 - **El 0,39-0,42 no es solo macro:** incluye préstamos que entraron en una ayuda después del snapshot.
+- **Las ayudas cambian el significado de la mora** (0002, "Resultado de la consulta"). Durante el forbearance el contador sigue
+  subiendo: el 82-92 % de las filas en ayuda figura con 2 o más meses y cae en el grado 12, pero la ayuda protege del default.
+  - En el OOT normal, las filas de `delinquent` con ayuda, activa o pasada, bajan del 72 % (2021) al 19 % (2025). **No llegan a
+    cero:** quedan programas posteriores a la COVID y desastres.
+  - `delinquency_months` debería leerse junto con el estado de ayuda.
+- **En un escenario con programas de ayuda, el modelo sobreestimaría los defaults de `delinquent`.** El overlay tiene que recogerlo.
+- **No todo el O/E bajo ni todo el PSI de `delinquent` son ayudas:** explican la mitad del PSI del OOT normal (0,180 de 0,356). El resto
+  son préstamos con un mes de mora que mejoran de grado, probablemente por la subida del HPI, que ya está en la PD.
 
 ## Entrada 4: el modelo de partida está rechazado
 - A2 y A3 fallan en el OOT normal (decisión 0002, "Lectura de la validación en modo completo"). La Fase 2 tiene que decidir
@@ -41,6 +49,8 @@ que queda abierto.
   porque FICO, DTI y LTV ya describen la originación.
 - **Si el control se aplica solo a `current`:** en `delinquent` el O/E es casi plano en el desarrollo, pero no en el OOT.
 - **Qué hacer con 2020-2021:** excluirlo del satélite, marcarlo o aplicar el overlay por segmento.
+- **Ayudas en los escenarios:** si cada escenario supone o no programas de ayuda, qué parte de `delinquent` entraría en ellos y si el
+  overlay se aplica solo a esas filas. También, si el O/E histórico se controla por el peso de las ayudas de cada trimestre.
 - **Proyección en la Fase 4:** la edad avanza con el horizonte, así que su efecto tiene que entrar en la PD proyectada y no
   solo usarse para limpiar el coeficiente macro.
 - **Territorios sin HPI:** excluirlos del satélite y darles un ajuste aparte, aplicarles la sensibilidad media de la cartera
