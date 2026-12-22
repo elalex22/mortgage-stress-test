@@ -1,10 +1,11 @@
 """Lectura y validación de los parámetros de la Fase 2 (docs/SPEC_fase2.md §10).
 
 Mismo patrón que `data/config.py`: todo se valida al arrancar y se rechazan las claves desconocidas, que suelen ser
-erratas. De momento solo existen los bloques que lee el código ya escrito (`inputs`, `external` y `features`); los
-demás se añaden junto con el código que los use.
+erratas. De momento existen los bloques que lee el código ya escrito (`inputs`, `external`, `features`, `sampling`,
+`periods`, `binning` y `selection`); los demás se añaden junto con el código que los use.
 """
 
+import itertools
 import re
 from dataclasses import dataclass
 from datetime import date
@@ -26,6 +27,35 @@ from mortgage_stress_test.data.config import (
 # El modelo se entrena con la variante principal; strict solo se puntúa (decisión 51).
 TRAINING_VARIANTS = ("main",)
 FRED_TERMS = ("term_30", "term_15")
+
+SAMPLING_MODES = ("full", "dev")
+# Roles de los buckets en el desarrollo (§3.1). El resto de buckets solo se usa en el OOT y al puntuar.
+SAMPLE_ROLES = ("train", "calibration", "test")
+# Formas de la tasa de default que admite `binning.trends` (nombres de `monotonic_trend` de optbinning).
+TRENDS = ("ascending", "descending", "peak")
+# La única excepción a la monotonía (decisión 45): añadir otra exige cambiar esta constante, la spec y la decisión.
+PEAK_VARIABLES = ("loan_age_months",)
+# Separación mínima entre el último snapshot de desarrollo y el primero del OOT: el horizonte del target (§3.2).
+MIN_OOT_GAP_MONTHS = 12
+
+# Columnas que NUNCA pueden ser predictores (§4.1; decisiones 39 y 45), con el motivo. El código falla si alguna
+# aparece como candidata. Las tres últimas no son fechas, pero encubren el calendario: su nivel depende sobre todo
+# del año de concesión.
+FORBIDDEN_PREDICTORS = {
+    "loan_id": "identificador",
+    "snapshot_date": "calendario",
+    "vintage": "calendario",
+    "first_payment_date": "calendario",
+    "default_12m": "resultado",
+    "prepaid_12m": "resultado",
+    "hash_bucket": "muestreo",
+    "period": "muestreo",
+    "split": "muestreo",
+    "segment": "segmentación: cada segmento tiene su scorecard",
+    "orig_interest_rate": "calendario encubierto: sigue el nivel de tipos del año de concesión (lo sustituye sato)",
+    "current_interest_rate": "calendario encubierto: sigue el nivel de tipos del año de concesión",
+    "orig_upb": "calendario encubierto: el importe nominal crece con los precios de la vivienda",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,12 +105,88 @@ def _state_list(value: Any, name: str) -> tuple[str, ...]:
 
 
 @dataclass(frozen=True, slots=True)
+class SamplingConfig:
+    """Bloque `sampling` (§3.1). Rangos de buckets `[desde, hasta)` por modo y rol."""
+
+    mode: str
+    n_buckets: int
+    ranges: dict[str, dict[str, tuple[int, int]]]  # modo -> rol -> (desde, hasta)
+
+    @property
+    def roles(self) -> dict[str, tuple[int, int]]:
+        """Rangos del modo activo."""
+        return self.ranges[self.mode]
+
+
+@dataclass(frozen=True, slots=True)
+class Period:
+    """Snapshots desde `start` hasta `end`, ambos incluidos (primer día del mes)."""
+
+    start: date
+    end: date
+
+
+@dataclass(frozen=True, slots=True)
+class PeriodsConfig:
+    """Bloque `periods` (§3.2 y §3.3)."""
+
+    development: Period
+    oot_moratorium: Period
+    oot_normal: Period
+    cv_report_years: tuple[int, ...]
+    cv_selection_years: tuple[int, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class BinningConfig:
+    """Bloque `binning` (§4.2, §4.3 y §5.1). `trends` va en el orden del YAML."""
+
+    max_n_prebins: int
+    max_n_bins: int
+    min_bin_size: float
+    min_bin_n_event: int
+    cat_cutoff: float
+    trends: dict[str, str]  # variable numérica -> forma de la tasa de default
+    categorical: tuple[str, ...]
+    binary: tuple[str, ...]
+
+    @property
+    def candidates(self) -> tuple[str, ...]:
+        """Todas las candidatas, en un orden fijo: numéricas, categóricas y binarias."""
+        return (*self.trends, *self.categorical, *self.binary)
+
+    def kind(self, variable: str) -> str:
+        if variable in self.trends:
+            return "numeric"
+        if variable in self.categorical:
+            return "categorical"
+        if variable in self.binary:
+            return "binary"
+        raise KeyError(variable)
+
+
+@dataclass(frozen=True, slots=True)
+class SelectionConfig:
+    """Bloque `selection` (§4.4). De momento, solo los filtros previos al forward."""
+
+    min_iv: float
+    max_psi: float
+    max_abs_corr: float
+    max_vif: float
+    forced_variables: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class Phase2Config:
     phase1_config: Path
     phase1: Config
     variant_for_training: str
     external: ExternalConfig
     features: FeaturesConfig
+    sampling: SamplingConfig
+    periods: PeriodsConfig
+    binning: BinningConfig
+    selection: SelectionConfig
 
 
 def load_phase2_config(path: Path) -> Phase2Config:
@@ -92,14 +198,28 @@ def load_phase2_config(path: Path) -> Phase2Config:
     except yaml.YAMLError as error:
         raise ConfigError(f"{path} no es un YAML válido: {error}") from error
 
-    root = _section(content, "raíz", {"inputs", "external", "features"})
+    root = _section(
+        content,
+        "raíz",
+        {
+            "inputs",
+            "external",
+            "features",
+            "sampling",
+            "periods",
+            "binning",
+            "selection",
+        },
+    )
     inputs = _section(
         root["inputs"], "inputs", {"phase1_config", "variant_for_training"}
     )
     phase1_path = _phase1_path(inputs["phase1_config"], path)
+    phase1 = load_config(phase1_path)
+    binning = _binning(root["binning"])
     return Phase2Config(
         phase1_config=phase1_path,
-        phase1=load_config(phase1_path),
+        phase1=phase1,
         variant_for_training=_choice(
             inputs["variant_for_training"],
             "inputs.variant_for_training",
@@ -107,6 +227,10 @@ def load_phase2_config(path: Path) -> Phase2Config:
         ),
         external=_external(root["external"]),
         features=_features(root["features"]),
+        sampling=_sampling(root["sampling"]),
+        periods=_periods(root["periods"], phase1.target.representative_from),
+        binning=binning,
+        selection=_selection(root["selection"], binning),
     )
 
 
@@ -240,4 +364,225 @@ def _features(value: Any) -> FeaturesConfig:
         eltv_check=EltvCheckConfig(
             start=_first_day(check["from"], "features.eltv_check.from"), **numbers
         ),
+    )
+
+
+# --- Muestreo, periodos, binning y selección (§3, §4) -------------------------------------------------------------
+
+
+def _number(
+    value: Any, name: str, low: float, high: float, *, open_low: bool = False
+) -> float:
+    """Número dentro de `[low, high]` (o `(low, high]` con `open_low`). `bool` no cuenta como número."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise ConfigError(f"{name} debe ser un número, no {value!r}")
+    if value > high or value < low or (open_low and value == low):
+        interval = f"{'(' if open_low else '['}{low:g}, {high:g}]"
+        raise ConfigError(f"{name} debe estar en {interval}, no {value!r}")
+    return float(value)
+
+
+def _names(value: Any, name: str) -> tuple[str, ...]:
+    if (
+        not isinstance(value, list)
+        or not all(isinstance(v, str) and v for v in value)
+        or len(set(value)) != len(value)
+    ):
+        raise ConfigError(
+            f"{name} debe ser una lista de nombres de columna sin repetidos"
+        )
+    return tuple(value)
+
+
+def _sampling(value: Any) -> SamplingConfig:
+    block = _section(value, "sampling", {"mode", *SAMPLING_MODES, "n_buckets"})
+    mode = _choice(block["mode"], "sampling.mode", SAMPLING_MODES)
+    n_buckets = _integer(block["n_buckets"], "sampling.n_buckets")
+    if n_buckets < 2:
+        raise ConfigError("sampling.n_buckets debe ser al menos 2")
+    ranges: dict[str, dict[str, tuple[int, int]]] = {}
+    for name in SAMPLING_MODES:
+        roles = _section(block[name], f"sampling.{name}", set(SAMPLE_ROLES))
+        parsed = {}
+        for role in SAMPLE_ROLES:
+            pair = roles[role]
+            key = f"sampling.{name}.{role}"
+            if not isinstance(pair, list) or len(pair) != 2:
+                raise ConfigError(f"{key} debe ser [desde, hasta)")
+            low, high = (_integer(v, key) for v in pair)
+            if not 0 <= low < high <= n_buckets:
+                raise ConfigError(
+                    f"{key}: [{low}, {high}) debe cumplir 0 <= desde < hasta <= {n_buckets}"
+                )
+            parsed[role] = (low, high)
+        # Un préstamo no puede estar a la vez en dos roles: el test in-time dejaría de ser fuera de muestra.
+        ordered = sorted(parsed.items(), key=lambda item: item[1])
+        for (role_a, (_, end_a)), (role_b, (start_b, _)) in itertools.pairwise(ordered):
+            if start_b < end_a:
+                raise ConfigError(
+                    f"sampling.{name}: los buckets de {role_a} y {role_b} se solapan"
+                )
+        ranges[name] = parsed
+    return SamplingConfig(mode=mode, n_buckets=n_buckets, ranges=ranges)
+
+
+def _period(value: Any, name: str) -> Period:
+    block = _section(value, name, {"from", "to"})
+    start, end = (_first_day(block[k], f"{name}.{k}") for k in ("from", "to"))
+    if start > end:
+        raise ConfigError(f"{name}: 'from' es posterior a 'to'")
+    return Period(start, end)
+
+
+def _months_between(earlier: date, later: date) -> int:
+    return (later.year - earlier.year) * 12 + later.month - earlier.month
+
+
+def _periods(value: Any, representative_from: date | None) -> PeriodsConfig:
+    block = _section(
+        value,
+        "periods",
+        {
+            "development",
+            "oot_moratorium",
+            "oot_normal",
+            "cv_report_years",
+            "cv_selection_years",
+        },
+    )
+    dev = _period(block["development"], "periods.development")
+    moratorium = _period(block["oot_moratorium"], "periods.oot_moratorium")
+    normal = _period(block["oot_normal"], "periods.oot_normal")
+    if representative_from is not None and dev.start < representative_from:
+        raise ConfigError(
+            f"periods.development empieza ({dev.start:%Y-%m}) antes de representative_from "
+            f"({representative_from:%Y-%m}) de la Fase 1: esos snapshots no son representativos"
+        )
+    # Ninguna etiqueta de entrenamiento (que mira hasta t + 12) puede ver meses del OOT.
+    if _months_between(dev.end, moratorium.start) < MIN_OOT_GAP_MONTHS:
+        raise ConfigError(
+            f"periods: el OOT debe empezar al menos {MIN_OOT_GAP_MONTHS} meses después del fin del desarrollo "
+            f"({dev.end:%Y-%m}); empieza en {moratorium.start:%Y-%m}"
+        )
+    if normal.start <= moratorium.end:
+        raise ConfigError("periods: oot_normal debe empezar después de oot_moratorium")
+
+    report = _section(
+        block["cv_report_years"], "periods.cv_report_years", {"from", "to"}
+    )
+    first, last = (
+        _integer(report[k], f"periods.cv_report_years.{k}") for k in ("from", "to")
+    )
+    if first > last:
+        raise ConfigError("periods.cv_report_years: 'from' es posterior a 'to'")
+    report_years = tuple(range(first, last + 1))
+    selection = block["cv_selection_years"]
+    if not isinstance(selection, list) or not selection:
+        raise ConfigError(
+            "periods.cv_selection_years debe ser una lista de años no vacía"
+        )
+    selection_years = tuple(
+        sorted({_integer(y, "periods.cv_selection_years") for y in selection})
+    )
+    if outside := sorted(set(selection_years) - set(report_years)):
+        raise ConfigError(
+            f"periods.cv_selection_years: {outside} no están en cv_report_years"
+        )
+    for year in report_years:
+        # Fold Y: train desde el inicio del desarrollo hasta (Y-1)-03; test, los snapshots de Y (§3.3).
+        if date(year - 1, 3, 1) < dev.start or date(year, 12, 1) > dev.end:
+            raise ConfigError(
+                f"periods.cv_report_years: el fold {year} necesita train desde {dev.start:%Y-%m} hasta "
+                f"{year - 1}-03 y test en {year} dentro del desarrollo"
+            )
+    return PeriodsConfig(dev, moratorium, normal, report_years, selection_years)
+
+
+def _binning(value: Any) -> BinningConfig:
+    block = _section(
+        value,
+        "binning",
+        {
+            "max_n_prebins",
+            "max_n_bins",
+            "min_bin_size",
+            "min_bin_n_event",
+            "cat_cutoff",
+            "trends",
+            "categorical",
+            "binary",
+        },
+    )
+    max_n_prebins = _integer(block["max_n_prebins"], "binning.max_n_prebins")
+    max_n_bins = _integer(block["max_n_bins"], "binning.max_n_bins")
+    if not 2 <= max_n_bins <= max_n_prebins:
+        raise ConfigError("binning: debe cumplirse 2 <= max_n_bins <= max_n_prebins")
+    min_bin_n_event = _integer(block["min_bin_n_event"], "binning.min_bin_n_event")
+    if min_bin_n_event < 1:
+        raise ConfigError("binning.min_bin_n_event debe ser al menos 1")
+
+    trends = block["trends"]
+    if not isinstance(trends, dict) or not trends:
+        raise ConfigError(
+            "binning.trends debe asociar cada variable numérica con su forma"
+        )
+    for variable, trend in trends.items():
+        _choice(trend, f"binning.trends.{variable}", TRENDS)
+        if trend == "peak" and variable not in PEAK_VARIABLES:
+            raise ConfigError(
+                f"binning.trends.{variable}: 'peak' solo se admite en {list(PEAK_VARIABLES)}; la monotonía es "
+                "obligatoria y cualquier otra excepción exige cambiar la spec y la decisión 45"
+            )
+    categorical = _names(block["categorical"], "binning.categorical")
+    binary = _names(block["binary"], "binning.binary")
+    lists = {
+        "binning.trends": tuple(trends),
+        "binning.categorical": categorical,
+        "binning.binary": binary,
+    }
+    seen: dict[str, str] = {}
+    for key, names in lists.items():
+        for name in names:
+            if name in FORBIDDEN_PREDICTORS:
+                raise ConfigError(
+                    f"{key}: {name} no puede ser predictor ({FORBIDDEN_PREDICTORS[name]}; SPEC_fase2 §4.1)"
+                )
+            if name in seen:
+                raise ConfigError(f"{key}: {name} ya está en {seen[name]}")
+            seen[name] = key
+    return BinningConfig(
+        max_n_prebins=max_n_prebins,
+        max_n_bins=max_n_bins,
+        min_bin_size=_number(
+            block["min_bin_size"], "binning.min_bin_size", 0, 0.5, open_low=True
+        ),
+        min_bin_n_event=min_bin_n_event,
+        cat_cutoff=_number(
+            block["cat_cutoff"], "binning.cat_cutoff", 0, 0.5, open_low=True
+        ),
+        trends=dict(trends),
+        categorical=categorical,
+        binary=binary,
+    )
+
+
+def _selection(value: Any, binning: BinningConfig) -> SelectionConfig:
+    block = _section(
+        value,
+        "selection",
+        {"min_iv", "max_psi", "max_abs_corr", "max_vif", "forced_variables"},
+    )
+    forced = _names(block["forced_variables"], "selection.forced_variables")
+    if missing := [v for v in forced if v not in binning.candidates]:
+        raise ConfigError(
+            f"selection.forced_variables: {missing} no están entre las candidatas de binning"
+        )
+    return SelectionConfig(
+        min_iv=_number(block["min_iv"], "selection.min_iv", 0, 10),
+        max_psi=_number(block["max_psi"], "selection.max_psi", 0, 10, open_low=True),
+        max_abs_corr=_number(
+            block["max_abs_corr"], "selection.max_abs_corr", 0, 1, open_low=True
+        ),
+        max_vif=_number(block["max_vif"], "selection.max_vif", 1, 1000, open_low=True),
+        forced_variables=forced,
     )

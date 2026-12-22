@@ -1,5 +1,5 @@
 # Parámetros de la Fase 2 (docs/SPEC_fase2.md §10). Como en phase1.yaml, cada bloque se añade junto con el código
-# que lo lee: de momento, datos externos y variables derivadas (§2).
+# que lo lee: de momento, datos externos y variables derivadas (§2), muestreo (§3) y binning y filtros (§4).
 inputs:
   phase1_config: configs/phase1.yaml     # representative_from y rutas de la Fase 1
   variant_for_training: main             # único valor admitido (decisión 51)
@@ -33,3 +33,59 @@ features:
     Preliminary Look at New Mortgage Servicing Rules", Federal Reserve Bank of Philadelphia, Working Paper 15-14,
     Figura 1 (p. 18) y p. 4
   eltv_check: {from: "2017-06", min_spearman: 0.8, max_median_diff: 10, large_diff: 10}
+
+# Muestreo por préstamo (§3.1, decisión 31): hash_bucket = sha256(loan_id)[:8] en hexadecimal, módulo n_buckets.
+# Rangos [desde, hasta). `split` se calcula al vuelo al leer la tabla de variables (no se guarda en ella), así que
+# cambiar de modo no obliga a rehacer pd.features. `dev` sirve para iterar; los resultados se publican con `full`.
+sampling:
+  mode: full                             # full | dev
+  n_buckets: 100
+  full: {train: [0, 25], calibration: [25, 30], test: [30, 50]}   # 25 % de los préstamos entrena
+  dev: {train: [0, 5], calibration: [25, 26], test: [30, 34]}     # 5 %
+
+# Periodos por fecha de snapshot (§3.2, decisión 32) y validación cruzada temporal (§3.3, decisión 33).
+periods:
+  development: {from: "2002-03", to: "2018-12"}
+  oot_moratorium: {from: "2019-12", to: "2021-03"}
+  oot_normal: {from: "2021-06", to: "2025-06"}
+  cv_report_years: {from: 2005, to: 2018}
+  cv_selection_years: [2006, 2009, 2012, 2015, 2018]
+
+# Binning con optbinning (§4.2, §4.3 y §5.1; decisiones 45 y 47).
+binning:
+  max_n_prebins: 20
+  max_n_bins: 8
+  min_bin_size: 0.05                     # solo en los tramos que optimiza optbinning
+  min_bin_n_event: 50                    # también el mínimo del Missing y de las categorías binarias
+  cat_cutoff: 0.05
+  # Forma de la TASA DE DEFAULT, fijada antes de mirar los datos (decisión 45; justificación en SPEC_fase2 §4.2).
+  # Solo loan_age_months puede ser `peak`. Excluidas: orig_upb, orig_interest_rate y current_interest_rate
+  # (calendario encubierto), months_observed_12m y remaining_months (sin dirección propia; redundantes).
+  trends:
+    classic_fico: descending
+    orig_ltv: ascending
+    orig_cltv: ascending
+    ltv_indexed: ascending
+    orig_dti: ascending
+    sato: ascending
+    orig_loan_term: ascending
+    mi_pct: ascending
+    delinquency_months: ascending
+    max_delinquency_12m: ascending
+    months_delinquent_12m: ascending
+    upb_ratio: ascending
+    loan_age_months: peak                # única excepción a la monotonía: curva de seasoning
+  # Categóricas: optbinning agrupa las categorías (las de < cat_cutoff, juntas) sin forma a priori.
+  categorical: [num_units_group, occupancy_status, property_type, loan_purpose, channel]
+  # Binarias: sin optimización, un tramo por valor con los mínimos del Missing (decisión 55). num_units_group
+  # (1, 2, 3-4) se deriva al leer la tabla, como split.
+  binary: [num_borrowers_group, first_time_homebuyer, is_relief_refinance, judicial_state, is_modified,
+           in_forbearance_model]
+
+# Filtros previos al forward (§4.4, decisión 43). Las claves del forward se añaden con su código.
+selection:
+  min_iv: 0.02
+  max_psi: 0.25
+  max_abs_corr: 0.7
+  max_vif: 5                             # informativo antes del forward; restricción en el forward (decisión 56)
+  forced_variables: [ltv_indexed]

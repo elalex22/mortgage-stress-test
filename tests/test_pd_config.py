@@ -1,6 +1,7 @@
 """Configuración de la Fase 2 (docs/SPEC_fase2.md §10 y §11.1).
 
-Solo existen los bloques `inputs`, `external` y `features`; los demás se añadirán con el código que los lea.
+Existen los bloques `inputs`, `external`, `features`, `sampling`, `periods`, `binning` y `selection`; los demás se
+añadirán con el código que los lea.
 """
 
 from pathlib import Path
@@ -116,4 +117,121 @@ def test_eltv_check_start_is_a_month(tmp_path):
 def test_missing_phase1_config_is_named(tmp_path):
     path = write(tmp_path, lambda c: c["inputs"].update(phase1_config="no/existe.yaml"))
     with pytest.raises(ConfigError, match="no existe"):
+        load_phase2_config(path)
+
+
+# --- Muestreo, periodos, binning y selección (§3, §4) -------------------------------------------------------------
+
+
+def test_real_config_sampling_and_binning():
+    config = load_phase2_config(REAL)
+    assert config.sampling.mode == "full"
+    assert config.sampling.roles["train"] == (0, 25)  # 25 % de los préstamos
+    assert config.sampling.ranges["dev"]["train"] == (0, 5)  # 5 % en desarrollo
+    assert config.periods.cv_selection_years == (2006, 2009, 2012, 2015, 2018)
+    assert config.periods.cv_report_years == tuple(range(2005, 2019))
+    # 13 formas a priori; solo loan_age_months con pico (decisión 45).
+    assert len(config.binning.trends) == 13
+    assert [v for v, t in config.binning.trends.items() if t == "peak"] == [
+        "loan_age_months"
+    ]
+    assert config.selection.forced_variables == ("ltv_indexed",)
+
+
+def test_c02_oot_less_than_12_months_after_development(tmp_path):
+    path = write(
+        tmp_path, lambda c: c["periods"]["oot_moratorium"].update({"from": "2019-09"})
+    )
+    with pytest.raises(ConfigError, match="periods"):
+        load_phase2_config(path)
+
+
+def test_c03_development_before_representative_from(tmp_path):
+    path = write(
+        tmp_path, lambda c: c["periods"]["development"].update({"from": "2001-12"})
+    )
+    with pytest.raises(ConfigError, match="representative_from"):
+        load_phase2_config(path)
+
+
+def test_c04_overlapping_train_and_test_buckets(tmp_path):
+    path = write(tmp_path, lambda c: c["sampling"]["full"].update(test=[20, 50]))
+    with pytest.raises(ConfigError, match="sampling"):
+        load_phase2_config(path)
+
+
+@pytest.mark.parametrize("pair", [[30, 120], [10, 10], [-1, 5]])
+def test_bucket_range_inside_n_buckets(tmp_path, pair):
+    path = write(tmp_path, lambda c: c["sampling"]["dev"].update(test=pair))
+    with pytest.raises(ConfigError, match="sampling.dev.test"):
+        load_phase2_config(path)
+
+
+def test_c05_peak_only_in_loan_age(tmp_path):
+    path = write(tmp_path, lambda c: c["binning"]["trends"].update(classic_fico="peak"))
+    with pytest.raises(ConfigError, match="binning.trends"):
+        load_phase2_config(path)
+
+
+def test_unknown_trend_is_rejected(tmp_path):
+    path = write(tmp_path, lambda c: c["binning"]["trends"].update(sato="auto"))
+    with pytest.raises(ConfigError, match="binning.trends.sato"):
+        load_phase2_config(path)
+
+
+def test_c07_unknown_key_in_new_blocks(tmp_path):
+    path = write(tmp_path, lambda c: c["binning"].update(max_n_binz=8))
+    with pytest.raises(ConfigError, match="max_n_binz"):
+        load_phase2_config(path)
+
+
+@pytest.mark.parametrize(
+    "column",
+    ["vintage", "snapshot_date", "default_12m", "orig_interest_rate", "orig_upb"],
+)
+def test_s10_forbidden_columns_cannot_be_candidates(tmp_path, column):
+    """Calendario, resultados y calendario encubierto (tipos, importe nominal) nunca son predictores."""
+    path = write(
+        tmp_path, lambda c: c["binning"]["trends"].update({column: "ascending"})
+    )
+    with pytest.raises(ConfigError, match=column):
+        load_phase2_config(path)
+
+
+def test_s10_forbidden_columns_in_categorical_too(tmp_path):
+    path = write(tmp_path, lambda c: c["binning"].update(categorical=["vintage"]))
+    with pytest.raises(ConfigError, match="vintage"):
+        load_phase2_config(path)
+
+
+def test_variable_in_two_lists_is_rejected(tmp_path):
+    path = write(tmp_path, lambda c: c["binning"].update(binary=["classic_fico"]))
+    with pytest.raises(ConfigError, match="classic_fico"):
+        load_phase2_config(path)
+
+
+def test_forced_variable_must_be_a_candidate(tmp_path):
+    def change(c):
+        del c["binning"]["trends"]["ltv_indexed"]
+
+    path = write(tmp_path, change)
+    with pytest.raises(ConfigError, match="forced_variables"):
+        load_phase2_config(path)
+
+
+def test_selection_years_inside_report_years(tmp_path):
+    path = write(tmp_path, lambda c: c["periods"].update(cv_selection_years=[2003]))
+    with pytest.raises(ConfigError, match="cv_selection_years"):
+        load_phase2_config(path)
+
+
+def test_fold_needs_training_data(tmp_path):
+    """El fold 2003 entrenaría hasta 2002-03: con el desarrollo desde 2002-06 no tendría train."""
+
+    def change(c):
+        c["periods"]["development"]["from"] = "2002-06"
+        c["periods"]["cv_report_years"]["from"] = 2003
+
+    path = write(tmp_path, change)
+    with pytest.raises(ConfigError, match="fold 2003"):
         load_phase2_config(path)

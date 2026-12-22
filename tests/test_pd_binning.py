@@ -1,0 +1,356 @@
+"""Binning con WoE (docs/SPEC_fase2.md §11.5; decisiones 40, 45, 47 y 55).
+
+Comprueban los RESULTADOS de optbinning con datos sintéticos, sin fiarse de la librería: forma, mínimos, WoE e IV
+recalculados a mano y el tratamiento de los nulos.
+"""
+
+import math
+from dataclasses import replace
+from datetime import date
+from pathlib import Path
+
+import numpy as np
+import polars as pl
+import pytest
+from fixtures.pd_binning import (
+    binary_flag,
+    categorical_with_rare,
+    dti_with_relief_refinance,
+    frame,
+    monotone,
+    peaked,
+    with_missing,
+    yearly,
+)
+from optbinning import OptimalBinning
+
+from mortgage_stress_test.pd import binning as binning_module
+from mortgage_stress_test.pd.binning import (
+    MISSING,
+    RELIEF_LABEL,
+    BinningError,
+    fit_segment,
+    fit_variable,
+    shape_holds,
+)
+from mortgage_stress_test.pd.config import load_phase2_config
+from mortgage_stress_test.pd.sampling import cv_fold
+
+REPO = Path(__file__).parents[1]
+CONFIG = load_phase2_config(REPO / "configs" / "phase2.yaml")
+PARAMS = CONFIG.binning
+
+
+def fit(
+    data: pl.DataFrame,
+    name: str = "x",
+    kind: str = "numeric",
+    trend: str | None = "ascending",
+):
+    return fit_variable(data, name, kind, trend, PARAMS)
+
+
+def rates(variable) -> list[float]:
+    return [b.event_rate for b in variable.regular]
+
+
+# --- Forma (B01-B03) ------------------------------------------------------------------------------------------------
+
+
+def test_b01_ascending_with_noise_keeps_the_shape():
+    variable = fit(monotone("ascending", noise=True))
+    assert len(variable.regular) >= 3
+    assert all(b <= 0 for b in -np.diff(rates(variable)))
+    # Un WoE alto es un tramo seguro: con la tasa creciente, el WoE decrece.
+    woes = [b.woe for b in variable.regular]
+    assert woes == sorted(woes, reverse=True)
+
+
+def test_b02_descending():
+    variable = fit(monotone("descending"), trend="descending")
+    r = rates(variable)
+    assert len(r) >= 3
+    assert np.all(np.diff(r) <= 0)
+
+
+def test_b03_peak_rises_then_falls_with_one_maximum():
+    variable = fit(peaked(), "loan_age_months", trend="peak")
+    r = rates(variable)
+    top = int(np.argmax(r))
+    assert 0 < top < len(r) - 1  # el máximo no está en un extremo
+    assert np.all(np.diff(r[: top + 1]) >= 0)
+    assert np.all(np.diff(r[top:]) <= 0)
+
+
+@pytest.mark.parametrize(
+    "values, trend, expected",
+    [
+        ([1, 2, 2, 3], "ascending", True),
+        ([1, 3, 2], "ascending", False),
+        ([3, 2, 2, 1], "descending", True),
+        ([1, 3, 2, 1], "peak", True),
+        ([1, 2, 3], "peak", True),  # el máximo puede estar en un extremo
+        ([1, 3, 1, 3, 1], "peak", False),  # dos máximos
+    ],
+)
+def test_shape_holds(values, trend, expected):
+    assert shape_holds(values, trend) is expected
+
+
+# --- Mínimos (B04) --------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "data, name, trend",
+    [
+        (monotone("ascending", noise=True), "x", "ascending"),
+        (monotone("descending"), "x", "descending"),
+        (peaked(), "loan_age_months", "peak"),
+    ],
+)
+def test_b04_every_bin_has_the_minimums(data, name, trend):
+    variable = fit(data, name, trend=trend)
+    for b in variable.regular:
+        assert b.rows >= math.ceil(PARAMS.min_bin_size * data.height)
+        assert b.events >= PARAMS.min_bin_n_event
+        assert b.loans >= 10
+    assert len(variable.regular) <= PARAMS.max_n_bins
+
+
+def test_b04_fewer_than_10_loans_in_a_bin_is_an_error():
+    """Ocho préstamos con 2.500 snapshots cada uno: los mínimos de filas y eventos se cumplen, el de préstamos no."""
+    rng = np.random.default_rng(8)
+    n = 20_000
+    x = rng.uniform(0, 100, n)
+    data = frame({"x": x}, rng.random(n) < 0.05 + 0.25 * x / 100, rows_per_loan=2_500)
+    with pytest.raises(BinningError, match="préstamos distintos"):
+        fit(data)
+
+
+# --- WoE e IV (B05-B06) ---------------------------------------------------------------------------------------------
+
+
+def test_b05_woe_recomputed_by_hand_matches():
+    data = monotone("ascending", noise=True)
+    variable = fit(data)
+    total_events = int(data["default_12m"].sum())
+    total_non_events = data.height - total_events
+    for b in variable.regular:
+        by_hand = math.log(
+            (b.non_events / total_non_events) / (b.events / total_events)
+        )
+        assert b.woe == pytest.approx(by_hand, abs=1e-9)
+    # Y coincide con la tabla de optbinning ajustada aparte con los mismos parámetros y la misma convención.
+    direct = OptimalBinning(
+        dtype="numerical",
+        monotonic_trend="ascending",
+        max_n_prebins=PARAMS.max_n_prebins,
+        max_n_bins=PARAMS.max_n_bins,
+        min_bin_size=PARAMS.min_bin_size,
+        min_bin_n_event=PARAMS.min_bin_n_event,
+        min_bin_n_nonevent=PARAMS.min_bin_n_event,
+    )
+    direct.fit(data["x"].to_numpy(), data["default_12m"].cast(pl.Int8).to_numpy())
+    table = direct.binning_table.build(add_totals=False)
+    table = table[~table["Bin"].astype(str).isin(["Special", "Missing"])]
+    np.testing.assert_allclose(
+        [b.woe for b in variable.regular], table["WoE"].to_numpy(), atol=1e-9, rtol=0
+    )
+    assert (
+        variable.optbinning_sign == 1
+    )  # optbinning usa ln(%no eventos / %eventos), como la spec
+
+
+def test_b05_inverted_optbinning_sign_is_detected(monkeypatch):
+    """Si una versión de optbinning usara el signo contrario, se detecta y el WoE publicado no cambia."""
+    original = binning_module._table
+
+    def inverted(model):
+        return [(ne, e, -w) for ne, e, w in original(model)]
+
+    data = monotone("ascending")
+    expected = [b.woe for b in fit(data).regular]
+    monkeypatch.setattr(binning_module, "_table", inverted)
+    variable = fit(data)
+    assert variable.optbinning_sign == -1
+    assert [b.woe for b in variable.regular] == expected
+
+
+def test_b05_unknown_optbinning_convention_is_an_error(monkeypatch):
+    original = binning_module._table
+    monkeypatch.setattr(
+        binning_module,
+        "_table",
+        lambda m: [(ne, e, 2 * w + 1) for ne, e, w in original(m)],
+    )
+    with pytest.raises(BinningError, match="convención"):
+        fit(monotone("ascending"))
+
+
+def test_b06_iv_recomputed_by_hand_matches():
+    data = monotone("descending")
+    variable = fit(data, trend="descending")
+    total_events = int(data["default_12m"].sum())
+    total_non_events = data.height - total_events
+    by_hand = sum(
+        (b.non_events / total_non_events - b.events / total_events)
+        * math.log((b.non_events / total_non_events) / (b.events / total_events))
+        for b in variable.bins
+    )
+    assert variable.iv == pytest.approx(by_hand, abs=1e-9)
+    direct = OptimalBinning(
+        dtype="numerical",
+        monotonic_trend="descending",
+        max_n_prebins=PARAMS.max_n_prebins,
+        max_n_bins=PARAMS.max_n_bins,
+        min_bin_size=PARAMS.min_bin_size,
+        min_bin_n_event=PARAMS.min_bin_n_event,
+        min_bin_n_nonevent=PARAMS.min_bin_n_event,
+    )
+    direct.fit(data["x"].to_numpy(), data["default_12m"].cast(pl.Int8).to_numpy())
+    direct.binning_table.build()
+    assert variable.iv == pytest.approx(direct.binning_table.iv, abs=1e-9)
+
+
+# --- DTI y Relief Refinance (B07-B08) -------------------------------------------------------------------------------
+
+
+def test_b07_relief_refinance_gets_woe_0_and_does_not_move_the_cuts():
+    data = dti_with_relief_refinance()
+    variable = fit(data, "orig_dti")
+    without_rr = fit(data.filter(~pl.col("is_relief_refinance")), "orig_dti")
+    assert variable.splits == without_rr.splits
+    assert [b.woe for b in variable.regular] == [b.woe for b in without_rr.regular]
+    rr_bin = next(b for b in variable.bins if b.kind == "relief_refinance")
+    assert rr_bin.label == RELIEF_LABEL
+    assert rr_bin.woe == 0 and rr_bin.iv == 0
+    assert rr_bin.rows == int(data["is_relief_refinance"].sum())
+    woe = variable.transform(data)
+    assert np.all(woe[data["is_relief_refinance"].to_numpy()] == 0)
+
+
+def test_b08_null_dti_without_relief_refinance_is_its_own_category():
+    data = dti_with_relief_refinance()
+    variable = fit(data, "orig_dti")
+    missing = next(b for b in variable.bins if b.kind == "missing")
+    assert missing.label == MISSING
+    assert missing.note == ""  # tramo propio, no prestado
+    assert missing.woe != 0
+    # Tasa del 25 % frente a ~8 % de media: WoE negativo (tramo arriesgado).
+    assert missing.woe < 0
+    nulls = (data["orig_dti"].is_null() & ~data["is_relief_refinance"]).to_numpy()
+    assert np.all(variable.transform(data)[nulls] == missing.woe)
+
+
+# --- Categóricas, binarias y Missing (B09 y decisión 55) ------------------------------------------------------------
+
+
+def test_b09_category_with_2_percent_is_grouped():
+    variable = fit(categorical_with_rare(), "occupancy_status", "categorical", None)
+    group = next(g for g in variable.groups if "X" in g)
+    assert len(group) > 1  # X (2 %) no tiene tramo propio
+    assert sorted(c for g in variable.groups for c in g) == ["I", "P", "S", "X"]
+
+
+def test_categorical_unseen_category_gets_woe_0():
+    data = categorical_with_rare()
+    variable = fit(data, "occupancy_status", "categorical", None)
+    new = pl.DataFrame({"occupancy_status": ["P", "Z"]})
+    woe = variable.transform(new)
+    assert woe[1] == 0
+    assert woe[0] == next(
+        b.woe
+        for b, g in zip(variable.regular, variable.groups, strict=True)
+        if "P" in g
+    )
+
+
+def test_rare_binary_with_enough_events_keeps_its_own_bin():
+    """2 % de las filas (400) y una tasa del 50 %: ~200 eventos. Con el 5 % de filas desaparecería (decisión 55)."""
+    variable = fit(binary_flag(), "in_forbearance_model", "binary", None)
+    assert variable.status == "binary"
+    assert variable.groups == (("false",), ("true",))
+    assert variable.iv > 0.02
+
+
+def test_rare_binary_without_50_events_is_merged():
+    variable = fit(
+        binary_flag(rare_share=0.002, rare_rate=0.3),
+        "in_forbearance_model",
+        "binary",
+        None,
+    )
+    assert variable.status == "binary_merged"
+    assert len(variable.regular) == 1
+    assert variable.iv == pytest.approx(0, abs=1e-12)
+
+
+def test_small_missing_borrows_the_nearest_woe():
+    """30 nulos con 2 eventos: no llega a 50 eventos y toma el WoE de un tramo regular, que se documenta."""
+    data = with_missing(monotone("ascending"), "x", rows=30, rate=0.05)
+    variable = fit(data)
+    missing = next(b for b in variable.bins if b.kind == "missing")
+    assert missing.rows == 30
+    assert missing.woe in [b.woe for b in variable.regular]
+    assert "usa el WoE del tramo" in missing.note
+    # El tramo elegido es el de WoE más cercano al del Missing, calculado con +0,5 en los recuentos.
+    events = int(data["default_12m"].sum())
+    non_events = data.height - events
+    smoothed = math.log(
+        ((missing.non_events + 0.5) / non_events) / ((missing.events + 0.5) / events)
+    )
+    assert missing.woe == min(
+        (b.woe for b in variable.regular), key=lambda w: abs(w - smoothed)
+    )
+
+
+def test_null_not_seen_when_fitting_gets_woe_0():
+    variable = fit(monotone("ascending"))
+    assert not any(b.kind == "missing" for b in variable.bins)
+    woe = variable.transform(
+        pl.DataFrame({"x": [None, 50.0]}, schema={"x": pl.Float64})
+    )
+    assert woe[0] == 0 and woe[1] != 0
+
+
+def test_constant_variable_has_one_bin_and_iv_0():
+    """delinquency_months vale 0 en todo el segmento al corriente."""
+    data = monotone("ascending").with_columns(pl.lit(0).alias("delinquency_months"))
+    variable = fit(data, "delinquency_months")
+    assert variable.status == "constant"
+    assert len(variable.regular) == 1
+    assert variable.iv == pytest.approx(0, abs=1e-12)
+
+
+def test_transform_assigns_the_cut_value_to_the_upper_bin():
+    """Los tramos de optbinning son [a, b): un valor igual al corte va al tramo superior."""
+    variable = fit(monotone("ascending"))
+    cut = variable.splits[0]
+    woe = variable.transform(pl.DataFrame({"x": [cut - 1e-9, cut]}))
+    assert woe[0] == variable.regular[0].woe
+    assert woe[1] == variable.regular[1].woe
+
+
+# --- Fold (B10) ---------------------------------------------------------------------------------------------------
+
+
+def test_b10_fold_binning_only_sees_its_train():
+    data = yearly()
+    fold = cv_fold(replace(CONFIG, periods=replace(CONFIG.periods, development=replace(
+        CONFIG.periods.development, start=date(2003, 3, 1)))), 2008)  # fmt: skip
+    train, test = fold.split(data)
+    params = replace(PARAMS, trends={"x": "ascending"}, categorical=(), binary=())
+    segment = fit_segment(train, params, "current")
+    assert segment.rows == train.height
+    assert all(train["snapshot_date"] <= date(2007, 3, 1))
+    # Cambiar por completo el test no cambia el binning del fold.
+    altered = pl.concat(
+        [
+            train,
+            test.with_columns(
+                pl.lit(99.0).alias("x"), pl.lit(True).alias("default_12m")
+            ),
+        ]
+    )
+    refit = fit_segment(fold.split(altered)[0], params, "current")
+    assert refit.variables["x"].splits == segment.variables["x"].splits
