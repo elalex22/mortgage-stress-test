@@ -27,6 +27,7 @@ from optbinning import OptimalBinning
 
 from mortgage_stress_test.pd import binning as binning_module
 from mortgage_stress_test.pd.binning import (
+    MERGED_SUFFIX,
     MISSING,
     RELIEF_LABEL,
     BinningError,
@@ -235,7 +236,7 @@ def test_b08_null_dti_without_relief_refinance_is_its_own_category():
     variable = fit(data, "orig_dti")
     missing = next(b for b in variable.bins if b.kind == "missing")
     assert missing.label == MISSING
-    assert missing.note == ""  # tramo propio, no prestado
+    assert missing.note == ""  # tramo propio, no fusionado
     assert missing.woe != 0
     # Tasa del 25 % frente a ~8 % de media: WoE negativo (tramo arriesgado).
     assert missing.woe < 0
@@ -336,23 +337,138 @@ def test_rare_binary_without_50_events_is_merged():
     assert variable.iv == pytest.approx(0, abs=1e-12)
 
 
-def test_small_missing_borrows_the_nearest_woe():
-    """30 nulos con 2 eventos: no llega a 50 eventos y toma el WoE de un tramo regular, que se documenta."""
-    data = with_missing(monotone("ascending"), "x", rows=30, rate=0.05)
-    variable = fit(data)
-    missing = next(b for b in variable.bins if b.kind == "missing")
-    assert missing.rows == 30
-    assert missing.woe in [b.woe for b in variable.regular]
-    assert "usa el WoE del tramo" in missing.note
-    # El tramo elegido es el de WoE más cercano al del Missing, calculado con +0,5 en los recuentos.
+def woe_from_counts(b, data: pl.DataFrame) -> float:
+    """WoE a mano con los recuentos del tramo y los totales del segmento."""
     events = int(data["default_12m"].sum())
     non_events = data.height - events
+    return math.log((b.non_events / non_events) / (b.events / events))
+
+
+def merged_bin(variable):
+    """El único tramo regular que incluye el Missing."""
+    merged = [b for b in variable.regular if b.label.endswith(MERGED_SUFFIX)]
+    assert len(merged) == 1
+    return merged[0]
+
+
+def test_small_missing_is_merged_with_the_nearest_bin():
+    """Decisión 63: 30 nulos con pocos eventos no tienen tramo propio. Se unen al tramo de WoE más cercano (con +0,5) y
+    el WoE sale de los recuentos conjuntos."""
+    full = monotone("ascending")
+    data = with_missing(full, "x", rows=30, rate=0.05)
+    variable = fit(data)
+    assert not any(b.kind == "missing" for b in variable.bins)
+    assert sum(b.rows for b in variable.bins) == data.height
+    assert sum(b.events for b in variable.bins) == int(data["default_12m"].sum())
+
+    # Recuentos del tramo anfitrión sin los nulos, contados aparte.
+    known = data.filter(pl.col("x").is_not_null())
+    index = np.searchsorted(variable.splits, known["x"].to_numpy(), side="right")
+    target = known["default_12m"].cast(pl.Int64).to_numpy()
+    rows = np.bincount(index)
+    events = np.bincount(index, weights=target).astype(int)
+    merged = merged_bin(variable)
+    host = variable.regular.index(merged)
+    head = data.head(30)
+    missing_events = int(head["default_12m"].sum())
+    assert merged.rows == rows[host] + 30
+    assert merged.events == events[host] + missing_events
+    assert merged.woe == pytest.approx(woe_from_counts(merged, data), abs=1e-12)
+    assert "decisión 63" in merged.note
+
+    # El anfitrión es el de WoE más cercano al del Missing, los dos sin fusionar.
+    e, ne = int(data["default_12m"].sum()), int((~data["default_12m"]).sum())
     smoothed = math.log(
-        ((missing.non_events + 0.5) / non_events) / ((missing.events + 0.5) / events)
+        ((30 - missing_events + 0.5) / ne) / ((missing_events + 0.5) / e)
     )
-    assert missing.woe == min(
-        (b.woe for b in variable.regular), key=lambda w: abs(w - smoothed)
+    alone = [
+        math.log(((r - d) / ne) / (d / e)) for r, d in zip(rows, events, strict=True)
+    ]
+    assert host == int(np.argmin([abs(w - smoothed) for w in alone]))
+
+
+def test_null_gets_the_woe_of_the_merged_bin():
+    data = with_missing(monotone("ascending"), "x", rows=30, rate=0.05)
+    variable = fit(data)
+    merged = merged_bin(variable)
+    nulls = data["x"].is_null().to_numpy()
+    assert np.all(variable.transform(data)[nulls] == merged.woe)
+    assert np.all(variable.bin_index(data)[nulls] == variable.bins.index(merged))
+
+
+def test_small_missing_of_a_category_is_merged_and_labelled():
+    """El caso de channel_group: `retail, incluye Missing`."""
+    data = with_missing(
+        categorical_exact(
+            {"retail": (6_000, 300), "tpo": (4_000, 400)}, "channel_group"
+        ),
+        "channel_group",
+        rows=20,
+        rate=0.0,
     )
+    variable = fit(data, "channel_group", "binary", None)
+    assert [b.label for b in variable.bins] == ["retail, incluye Missing", "tpo"]
+    assert variable.groups == (("retail",), ("tpo",))
+    assert variable.regular[0].rows == 6_000  # 5.980 retail + 20 nulos
+
+
+def test_published_woe_adds_nothing_to_the_published_counts():
+    """Sin fuga (decisión 63): el WoE de TODOS los tramos sale de sus propios recuentos. Si el del tramo fusionado se
+    calculara sin los nulos, comparar los dos permitiría despejar cuántos nulos y defaults hay."""
+    data = with_missing(monotone("ascending"), "x", rows=30, rate=0.05)
+    variable = fit(data)
+    for b in variable.bins:
+        assert b.woe == pytest.approx(woe_from_counts(b, data), abs=1e-12)
+    by_hand = sum(
+        (
+            b.non_events / int((~data["default_12m"]).sum())
+            - b.events / int(data["default_12m"].sum())
+        )
+        * b.woe
+        for b in variable.bins
+    )
+    assert variable.iv == pytest.approx(by_hand, abs=1e-12)
+
+
+def test_missing_with_the_minimums_keeps_its_own_bin():
+    data = with_missing(monotone("ascending"), "x", rows=1_000, rate=0.4)
+    variable = fit(data)
+    missing = next(b for b in variable.bins if b.kind == "missing")
+    assert (missing.label, missing.rows, missing.note) == (MISSING, 1_000, "")
+    assert not any(b.label.endswith(MERGED_SUFFIX) for b in variable.regular)
+
+
+def test_small_missing_of_a_constant_variable_leaves_one_bin():
+    data = monotone("ascending").with_columns(pl.lit(0.0).alias("constant"))
+    variable = fit(with_missing(data, "constant", rows=30, rate=0.05), "constant")
+    assert len(variable.bins) == 1
+    assert variable.iv == pytest.approx(0, abs=1e-12)
+
+
+def test_shape_broken_only_by_the_merge_is_noted_not_an_error(monkeypatch):
+    """La forma se exige a los tramos sin nulos. Si la fusión la rompiera, el binning sigue y queda anotado."""
+    data = with_missing(monotone("ascending"), "x", rows=30, rate=0.05)
+    original = binning_module.shape_holds
+    calls = []
+
+    def fails_after_the_merge(rates, trend):
+        calls.append(rates)
+        return original(rates, trend) if len(calls) == 1 else False
+
+    monkeypatch.setattr(binning_module, "shape_holds", fails_after_the_merge)
+    assert "rompe la forma" in merged_bin(fit(data)).note
+
+
+def test_fit_segment_can_fit_only_some_variables():
+    """El forward solo reajusta en cada fold las variables que pasaron los filtros."""
+    params = replace(
+        PARAMS,
+        trends={"x": "ascending", "stable": "ascending"},
+        categorical=(),
+        binary=(),
+    )
+    segment = fit_segment(yearly(), params, "current", names=("x",))
+    assert list(segment.variables) == ["x"]
 
 
 def test_null_not_seen_when_fitting_gets_woe_0():

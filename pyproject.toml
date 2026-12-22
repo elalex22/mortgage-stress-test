@@ -14,6 +14,8 @@ dependencies = [
     "optbinning>=1.1.0",
     "polars>=2.2.0",
     "pyyaml>=6.0.5",
+    "scikit-learn>=1.10",
+    "statsmodels>=0.15.0",
 ]
 
 [project.scripts]

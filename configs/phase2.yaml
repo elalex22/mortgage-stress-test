@@ -1,5 +1,6 @@
 # Parámetros de la Fase 2 (docs/SPEC_fase2.md §10). Como en phase1.yaml, cada bloque se añade junto con el código
-# que lo lee: de momento, datos externos y variables derivadas (§2), muestreo (§3) y binning y filtros (§4).
+# que lo lee: de momento, datos externos y variables derivadas (§2), muestreo (§3), binning, filtros y forward (§4) y
+# scorecards (§5.1 y §6.2).
 inputs:
   phase1_config: configs/phase1.yaml     # representative_from y rutas de la Fase 1
   variant_for_training: main             # único valor admitido (decisión 51)
@@ -37,6 +38,7 @@ features:
 # Muestreo por préstamo (§3.1, decisión 31): hash_bucket = sha256(loan_id)[:8] en hexadecimal, módulo n_buckets.
 # Rangos [desde, hasta). `split` se calcula al vuelo al leer la tabla de variables (no se guarda en ella), así que
 # cambiar de modo no obliga a rehacer pd.features. `dev` sirve para iterar; los resultados se publican con `full`.
+# Para iterar no hace falta editar este fichero: `pd.train --mode dev` manda sobre `mode`.
 sampling:
   mode: full                             # full | dev
   n_buckets: 100
@@ -82,12 +84,14 @@ binning:
   binary: [num_borrowers_group, first_time_homebuyer, is_relief_refinance, judicial_state, is_modified,
            in_forbearance_model, channel_group]
 
-# Filtros previos al forward (§4.4, decisión 43). Las claves del forward se añaden con su código.
+# Filtros previos (§4.4, decisión 43) y forward por Gini en CV temporal (§4.5, decisiones 44 y 60-61).
 selection:
   min_iv: 0.02
   max_psi: 0.25
   max_abs_corr: 0.7
   max_vif: 5                             # informativo antes del forward; restricción en el forward (decisión 56)
+  min_gini_gain_pp: 0.5                  # parada del forward: mejora mínima del Gini medio, en puntos
+  max_variables: 15                      # contando las obligatorias
   forced_variables: [ltv_indexed]
   # Exentas de F2 (decisión 59): su PSI viene de la COMPOSICIÓN de la cartera (joven en 2002-2004), no de un cambio de
   # definición. No se decide por su IV: su PSI se sigue publicando y el forward decide si entran.
@@ -98,3 +102,10 @@ selection:
     upb_ratio: >-
       composición: el saldo amortizado sigue a la antigüedad, así que hereda el cambio de madurez de la cartera; la
       variable se define igual todos los años
+
+# Puntos de la scorecard (§5.1), solo de presentación: 600 puntos a odds 50:1 (buenos:malos) y 20 más al doblarse.
+scorecard_points: {base_points: 600, base_odds: 50, pdo: 20}
+
+# Escala maestra (§6.2, decisión 49): límite superior de PD de cada grado, fijo para que no cambie entre ejecuciones.
+# Los intervalos son (límite anterior, límite].
+master_scale_upper_pd: [0.0005, 0.001, 0.002, 0.004, 0.008, 0.016, 0.032, 0.064, 0.128, 0.256, 0.512, 1.0]

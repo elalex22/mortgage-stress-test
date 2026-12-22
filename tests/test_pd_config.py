@@ -1,7 +1,7 @@
 """Configuración de la Fase 2 (docs/SPEC_fase2.md §10 y §11.1).
 
-Existen los bloques `inputs`, `external`, `features`, `sampling`, `periods`, `binning` y `selection`; los demás se
-añadirán con el código que los lea.
+Existen los bloques `inputs`, `external`, `features`, `sampling`, `periods`, `binning`, `selection`,
+`scorecard_points` y `master_scale_upper_pd`; los demás se añadirán con el código que los lea.
 """
 
 from pathlib import Path
@@ -273,4 +273,66 @@ def test_psi_exempt_must_be_a_candidate(tmp_path):
 def test_psi_exempt_needs_a_reason(tmp_path):
     path = write(tmp_path, lambda c: c["selection"]["psi_exempt"].update(upb_ratio=" "))
     with pytest.raises(ConfigError, match="motivo"):
+        load_phase2_config(path)
+
+
+# --- Forward y scorecards (§4.5, §5.1 y §6.2) -----------------------------------------------------------------------
+
+
+def test_real_config_forward_and_scorecard():
+    config = load_phase2_config(REAL)
+    assert config.selection.min_gini_gain_pp == 0.5
+    assert config.selection.max_variables == 15
+    points = config.scorecard_points
+    assert (points.base_points, points.base_odds, points.pdo) == (600, 50, 20)
+    assert len(config.master_scale) == 12
+    assert config.master_scale[0] == 0.0005 and config.master_scale[-1] == 1.0
+
+
+@pytest.mark.parametrize(
+    "scale",
+    [
+        [0.01, 0.01, 1.0],  # no creciente
+        [0.02, 0.01, 1.0],
+        [0.01, 0.5],  # no termina en 1
+        [0.0, 0.5, 1.0],  # un grado vacío: la PD es mayor que 0
+        [],
+        "0.5",
+    ],
+)
+def test_c06_master_scale_is_increasing_and_ends_in_1(tmp_path, scale):
+    path = write(tmp_path, lambda c: c.update(master_scale_upper_pd=scale))
+    with pytest.raises(ConfigError, match="master_scale_upper_pd"):
+        load_phase2_config(path)
+
+
+@pytest.mark.parametrize(
+    "key, value",
+    [
+        ("min_gini_gain_pp", -0.1),
+        ("min_gini_gain_pp", "0,5"),
+        ("max_variables", 0),
+        ("max_variables", 2.5),
+    ],
+)
+def test_forward_parameters_are_validated(tmp_path, key, value):
+    path = write(tmp_path, lambda c: c["selection"].update({key: value}))
+    with pytest.raises(ConfigError, match=f"selection.{key}"):
+        load_phase2_config(path)
+
+
+def test_max_variables_must_fit_the_forced_ones(tmp_path):
+    def change(c):
+        c["selection"]["forced_variables"] = ["ltv_indexed", "classic_fico"]
+        c["selection"]["max_variables"] = 1
+
+    path = write(tmp_path, change)
+    with pytest.raises(ConfigError, match="max_variables"):
+        load_phase2_config(path)
+
+
+@pytest.mark.parametrize("key", ["base_points", "base_odds", "pdo"])
+def test_scorecard_points_are_positive(tmp_path, key):
+    path = write(tmp_path, lambda c: c["scorecard_points"].update({key: 0}))
+    with pytest.raises(ConfigError, match=f"scorecard_points.{key}"):
         load_phase2_config(path)

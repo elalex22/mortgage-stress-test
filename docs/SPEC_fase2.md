@@ -1,7 +1,7 @@
 # Especificación de la Fase 2: modelo de PD a 12 meses
 
 Este documento dice **qué** debe hacer la Fase 2 y cómo se comprueba. El **porqué** de cada decisión está en
-[decisions/0002-modelo-pd.md](decisions/0002-modelo-pd.md) (decisiones 31 a 53, que continúan la numeración de la
+[decisions/0002-modelo-pd.md](decisions/0002-modelo-pd.md) (decisiones 31 a 63, que continúan la numeración de la
 [0001](decisions/0001-definicion-default-y-poblacion.md)). La tabla de entrada y el target son los de
 [SPEC.md](SPEC.md) (Fase 1); aquí no se redefinen.
 
@@ -368,7 +368,7 @@ media baja. La forma creciente obligatoria es correcta; si el binning necesita f
 | `orig_dti` | `is_relief_refinance = true` (nulo estructural, decisión 16) | Se excluye del ajuste del binning del DTI; al transformar recibe **WoE = 0** (neutro). El efecto del programa lo lleva `is_relief_refinance` (decisión 40) |
 | `orig_dti` | Nulo sin Relief Refinance | Categoría propia (`Missing` de `optbinning`), con su WoE |
 | `in_forbearance` | Nulo (snapshots anteriores a 2014) | `in_forbearance_model = false`. Una categoría "no informado" sería una dummy de "antes de 2014" (decisión 41) |
-| `ltv_indexed`, `sato`, `judicial_state`, `classic_fico`, resto | Nulo | Categoría propia `Missing` si tiene ≥ 50 eventos, ≥ 50 no eventos y ≥ 10 préstamos distintos (decisión 55). Si no, usa el WoE del tramo regular con el WoE más cercano al suyo (calculado con +0,5 en los recuentos solo para elegirlo), y se documenta |
+| `ltv_indexed`, `sato`, `judicial_state`, `classic_fico`, resto | Nulo | Categoría propia `Missing` si tiene ≥ 50 eventos, ≥ 50 no eventos y ≥ 10 préstamos distintos (decisión 55). Si no, se fusiona con el tramo regular de WoE más cercano al suyo (calculado con +0,5 en los recuentos solo para elegirlo): WoE, IV y recuentos se recalculan juntos y la etiqueta añade `, incluye Missing` (decisión 63) |
 | Categóricas | Cualquiera | Sin `optbinning`: un grupo por categoría. Mientras algún grupo no tenga ≥ 50 eventos, ≥ 50 no eventos y ≥ 10 préstamos distintos, el de menos eventos se fusiona con el grupo de WoE más cercano (WoE con +0,5 en los recuentos, solo para comparar). Si quedan más de `max_n_bins` grupos, se fusionan los dos de WoE más cercano. Una categoría rara con eventos suficientes conserva su tramo. Las fusiones se anotan en `binning_summary.md` (decisión 55) |
 | Binarias | Cualquiera | Sin optimización: un tramo por valor si cada uno cumple los mínimos del Missing; si no, un único tramo (IV 0, cae en F1) |
 | Todas | Valor no visto al ajustar (categoría nueva, o nulo sin `Missing`) | WoE 0 (neutro) |
@@ -424,15 +424,24 @@ Se aplican por segmento, sobre los buckets `train` del desarrollo, en este orden
 1. Se parte de las variables obligatorias.
 2. En cada paso se prueba cada candidata que pasó F1-F3: se ajusta el logit en el train de cada fold de selección
    (§3.3) y se mide el Gini en su test. Se añade la de **mayor Gini medio** entre los 5 folds.
-3. Se descarta en ese paso una candidata si con ella algún coeficiente queda con el signo incorrecto (F5) o algún VIF
-   ≥ 5 (F4).
-4. **Parada:** la mejor candidata mejora el Gini medio en menos de 0,5 puntos, o el modelo llega a 15 variables.
+3. Se descarta en ese paso una candidata si con ella, **en el ajuste con el desarrollo completo** y los tramos
+   definitivos, algún coeficiente queda con el signo incorrecto (F5) o algún VIF ≥ 5 (F4). En los folds, el signo solo
+   se informa (decisión 60). Una descartada se vuelve a probar en el paso siguiente.
+4. **Parada:** la mejor candidata mejora el Gini medio en menos de 0,5 puntos, el modelo llega a 15 variables (contando
+   las obligatorias) o no quedan candidatas admisibles.
 
 - Durante la selección el logit se ajusta con `scikit-learn` (`LogisticRegression` sin penalización): es mucho más
   rápido y da los mismos coeficientes. El modelo final se ajusta con `statsmodels` para tener errores estándar.
+- **Tramo único en un fold:** la variable no entra en el logit de ese fold (coeficiente 0) y no cuenta como signo
+  incorrecto (decisión 61).
+- El Gini medio es la media simple de los folds; los empates los decide el nombre. En `scikit-learn` 1.10 "sin
+  penalización" es `alpha=0.0` (el valor por defecto, 1.0, penaliza; decisión 44).
+- **Limitación:** F1-F3 usan todo el desarrollo, así que la lista de candidatas ya ha visto los años de test de los
+  folds. El Gini de la validación cruzada es algo optimista; los contrastes limpios son el test in-time y el OOT.
 - **Por qué no p-valores:** con millones de filas todo es significativo; el stepwise por p-valor lo metería todo.
-- Se guarda el recorrido completo (variable añadida, Gini medio, mejora y descartes) en
-  `reports/pd_model/variable_selection_{segment}.csv`.
+- Se guarda el recorrido completo en `reports/pd_model/variable_selection_{segment}.csv`: una fila por paso y candidata,
+  con la decisión, el Gini medio y por fold, la mejora, los folds en que mejora, con signo incorrecto o constantes, y el
+  VIF máximo. Las descartadas llevan también su Gini, para ver qué cuesta cada regla.
 
 ## 5. Modelos
 
@@ -465,7 +474,11 @@ Stage 2. En `main`, el segmento en mora incluye préstamos con 3+ meses de mora 
 
 **Regresión.** `statsmodels` `Logit` sobre los WoE de las variables seleccionadas, con intercepto y errores estándar
 agrupados por `loan_id` (`cov_type="cluster"`): un préstamo aparece en hasta 4 snapshots con la misma etiqueta, y sin
-agrupar los errores estándar serían demasiado pequeños.
+agrupar los errores estándar serían demasiado pequeños. Se publican los dos, con z, p-valor e intervalo al 95 % del
+agrupado y el VIF. Una variable con p > 0,05 es un hallazgo y se queda (decisión 62). Un coeficiente con el signo
+incorrecto, un VIF ≥ 5 o un ajuste que no converge son un error (código 1).
+
+[forward_y_scorecard.md](forward_y_scorecard.md) explica con ejemplos el forward, los errores agrupados y los puntos.
 
 **Puntos** (solo presentación, decisión 49):
 
@@ -476,7 +489,7 @@ score  = offset − factor × (β0 + Σ βj × WoEj)
 ```
 
 Los puntos de cada tramo se reparten así: `−factor × (βj × WoEj + β0 / k) + offset / k`, con `k` variables. Más
-puntos = menos riesgo.
+puntos = menos riesgo. No se redondean a enteros en los JSON (12 decimales), para que su suma sea el score.
 
 ### 5.2 Retador: LightGBM (decisión 48)
 
@@ -521,9 +534,11 @@ dejarían de ser fuera de muestra (decisión 34).
 
 ### 6.4 Overlay de la moratoria (decisión 41)
 
-La scorecard aprende el forbearance individual de 2014-2018 (entre un 40 % y un 65 % acaba en default), no la
-moratoria general de la COVID (un 7 % en el OOT: 40.932 filas en forbearance y 2.893 defaults). Sobreestimará mucho
-la PD de esos préstamos.
+El modelo no contiene ninguna variable de forbearance: `in_forbearance_model` cae por F1 en los dos segmentos, porque el
+desarrollo acaba en 2018 y el forbearance masivo es de 2020 (§9). La scorecard trata un préstamo en moratoria por su
+mora como a cualquier otro: en el segmento en mora la tasa media del desarrollo es del 32 %, mientras que solo un 7 % de
+los préstamos en la moratoria de la COVID acabó en default (40.932 filas y 2.893 defaults en el OOT). Se espera que
+sobreestime la PD de los que están en mora. El efecto de la moratoria lo recoge este overlay, no el modelo.
 
 - **Cálculo:** `overlay = Σ defaults observados / Σ PD` de las filas con `in_forbearance = true` en el OOT
   moratoria, por segmento. Se informa también el O/E de las filas sin forbearance del mismo periodo, para separar el
@@ -604,9 +619,11 @@ trabajo futuro.
 |---|---|
 | `uv run python -m mortgage_stress_test.pd.external [--refresh]` | Descarga el HPI y el PMMS a `data/external/` |
 | `uv run python -m mortgage_stress_test.pd.features --variant {main,strict}` | Tabla de variables (§2.6) y contraste con el ELTV |
-| `uv run python -m mortgage_stress_test.pd.train` | Binning, filtros, selección, scorecards, LightGBM e isotónica (con `main`). Se construye por etapas: hoy hace el binning y los filtros (§4.2-§4.4) de los dos segmentos. Códigos: 0 publica, 1 un binning no cumple la spec, 2 falta una entrada (y no escribe nada) |
+| `uv run python -m mortgage_stress_test.pd.train [--mode {dev,full}]` | Binning, filtros, selección, scorecards, LightGBM e isotónica (con `main`). Se construye por etapas: hoy hace el binning, los filtros, el forward y las scorecards (§4.2-§5.1) de los dos segmentos. Códigos: 0 publica, 1 un binning o una scorecard no cumple la spec, 2 falta una entrada (y no escribe nada) |
 | `uv run python -m mortgage_stress_test.pd.validate` | Métricas, semáforo, veredicto, figuras e informe |
 | `uv run python -m mortgage_stress_test.pd.score --variant {main,strict}` | PD de toda la tabla 2002-2025 |
+
+`--mode` sustituye a `sampling.mode` solo en esa ejecución; sin la opción manda el YAML, que se queda en `full`.
 
 Todos aceptan `--config` (por defecto `configs/phase2.yaml`). Código en el subpaquete `src/mortgage_stress_test/pd/`.
 
@@ -618,12 +635,14 @@ Todos aceptan `--config` (por defecto `configs/phase2.yaml`). Código en el subp
 | `data/processed/features/variant={v}/data.parquet` | Tabla de variables | No |
 | `data/processed/pd_scores/variant={v}/data.parquet` | `loan_id`, `snapshot_date`, `segment`, `split`, `pd_scorecard`, `score_points`, `grade`, `pd_challenger` | No |
 | `models/challenger_lgbm.txt`, `models/challenger_isotonic.json` | Retador y su calibración | No: sus hojas podrían describir pocos préstamos. Se añade `/models/` a `.gitignore` |
-| `reports/pd_model/scorecard_{segment}.json` | Tramos, WoE, coeficientes, errores estándar, puntos por tramo y escala maestra | Sí: son agregados con ≥ 10 préstamos por tramo |
-| `reports/pd_model/binning_{segment}.csv` | Por variable y tramo: tipo de tramo (regular, Missing, Relief Refinance), filas, préstamos, defaults, tasa, WoE, IV y nota (p. ej., Missing que usa el WoE de otro tramo). Con un tramo pequeño se ocultan además su tasa, WoE e IV | Sí, con `disclosure` |
+| `reports/pd_model/scorecard_{segment}.json` | Tramos, WoE, coeficientes, errores estándar, puntos por tramo y escala maestra. Oculta WoE y puntos en los tramos que oculte `binning_{segment}.csv` | Sí, con `disclosure` |
+| `models/scorecard_{segment}.json` | La misma scorecard, siempre completa y con toda la precisión, para `pd.score` (`models/dev/` con el modo `dev`) | No (`/models/`, decisión 63) |
+| `reports/pd_model/scorecard_summary.md` | Para leer: recorrido del forward, motivo de parada, coeficientes, puntos por tramo y hallazgos | Sí, con `disclosure` |
+| `reports/pd_model/binning_{segment}.csv` | Por variable y tramo: tipo de tramo (regular, Missing, Relief Refinance), filas, préstamos, defaults, tasa, WoE, IV y nota (p. ej., tramo que incluye el Missing, decisión 63). Con un tramo pequeño se ocultan además su tasa, WoE e IV | Sí, con `disclosure` |
 | `reports/pd_model/filters_{segment}.csv` | Por candidata: tipo, forma, obligatoria, IV, PSI máximo y su año, mayor \|ρ\| y con qué variable, VIF (informativo), F1-F3, estado (`forced`, `candidate`, `out_F1`, `out_F2`, `out_F3`) y hallazgo | Sí (sin recuentos) |
 | `reports/pd_model/psi_by_year_{segment}.csv` | PSI de cada candidata por año del desarrollo | Sí (sin recuentos) |
 | `reports/pd_model/correlation_{segment}.csv` | Spearman entre los WoE de las que pasan F1-F2 y las obligatorias | Sí (sin recuentos) |
-| `reports/pd_model/binning_summary.md` | Modo, versión de `optbinning`, convención del WoE, embudo de filtros por segmento y hallazgos (obligatoria que no pasaría un filtro, Missing prestado, estado del solver) | Sí, con `disclosure` |
+| `reports/pd_model/binning_summary.md` | Modo, versión de `optbinning`, convención del WoE, embudo de filtros por segmento y hallazgos (obligatoria que no pasaría un filtro, Missing fusionado, estado del solver) | Sí, con `disclosure` |
 | `reports/pd_model/dev/` | Las mismas salidas con `sampling.mode: dev` | No (`.gitignore`): se publica `full` |
 | `reports/pd_model/variable_selection_{segment}.csv` | Recorrido del forward y descartes por F4-F5 | Sí |
 | `reports/pd_model/metrics.csv` | Todas las métricas de §7.1 por modelo, segmento y muestra | Sí, con `disclosure` |
@@ -674,7 +693,15 @@ Las mismas reglas que la Fase 1 (SPEC §5.3 y §8.2):
 - **Fecha de originación aproximada** con `first_payment_date − 2 meses` (§2.2).
 - **El índice por zip3 es una media:** no capta el valor de una vivienda concreta. El contraste con el ELTV lo mide
   desde 2017.
-- **Forbearance:** la scorecard solo aprende el régimen individual; la moratoria se trata con un overlay (§6.4).
+- **Forbearance:** `in_forbearance_model` tiene un IV ≈ 0 porque el desarrollo acaba en 2018 y el forbearance masivo es
+  de 2020 (OOT), así que no entra en el modelo. Su efecto lo recoge el overlay de la COVID, no el modelo (§6.4). No es que
+  no importe: en mora, las 419 filas en forbearance del train tienen un 47,7 % de default frente al 32,4 % del resto,
+  pero son un 0,9 % de las filas y el IV se queda en 0,004. En `current` no llegan a 50 eventos.
+- **F1-F3 usan todo el desarrollo:** el Gini de la validación cruzada es algo optimista (§4.5).
+- **Ruido en `delinquent`:** los años de test de los folds tienen pocas filas, y 0,5 puntos de Gini pueden estar dentro
+  del error muestral. La columna de folds en que mejora cada variable ayuda a juzgarlo.
+- **Historial de git:** los CSV de binning anteriores a la decisión 63 permitirían despejar cinco celdas pequeñas si el
+  repositorio se hiciera público con el historial actual. Hoy es privado y no están expuestas (§11.11).
 - **PD de media del ciclo:** no es PiT hasta la Fase 3.
 - **Cartera joven al principio** del desarrollo (17 meses de antigüedad media en 2002-03, SPEC §4.7).
 - **`is_disaster_delinquency`** no se usa como variable.
@@ -744,9 +771,8 @@ selection:
   max_psi: 0.25
   max_abs_corr: 0.7
   max_vif: 5                             # informativo antes del forward; restricción en el forward (decisión 56)
-  # Las dos siguientes se añadirán al configs/ real con el código del forward:
-  min_gini_gain_pp: 0.5
-  max_variables: 15
+  min_gini_gain_pp: 0.5                  # parada del forward, en puntos de Gini
+  max_variables: 15                      # contando las obligatorias
   forced_variables: [ltv_indexed]
   psi_exempt:                            # exentas de F2, con el motivo (decisión 59); el PSI se publica
     loan_age_months: "composición: cartera inmadura en 2002-2004 ..."
@@ -871,7 +897,8 @@ Verifican los **resultados** de `optbinning` con datos sintéticos (decisión 47
 | B10 | Binning de un fold | Usa solo el train de ese fold |
 
 Además: signo de `optbinning` invertido (simulado) → se detecta y el WoE publicado no cambia; Missing con pocos
-eventos → usa el WoE del tramo más cercano; binaria rara con y sin 50 eventos → dos tramos o uno; categoría o nulo
+eventos → se fusiona con el tramo más cercano y su WoE sale de los recuentos conjuntos, de modo que el WoE publicado
+no añade nada a los recuentos publicados (decisión 63); binaria rara con y sin 50 eventos → dos tramos o uno; categoría o nulo
 no vistos → WoE 0; < 10 préstamos en un tramo → error.
 
 ### 11.6 Filtros y selección (`test_pd_selection.py`)
@@ -884,7 +911,7 @@ no vistos → WoE 0; < 10 préstamos en un tramo → error.
 | S04 | `ltv_indexed` con PSI 0,4 | Se queda (obligatoria) y su PSI se informa |
 | S04b | `orig_ltv` y `ltv_indexed` con WoE correlado 0,9 y más IV en `orig_ltv` | Sale `orig_ltv`; `ltv_indexed` se queda |
 | S05 | Dos variables con WoE correlado 0,9 | Se queda la de mayor IV |
-| S06 | Candidata que da un coeficiente positivo | Descartada en ese paso |
+| S06 | Candidata que da un coeficiente positivo en el desarrollo completo | Descartada en ese paso; se vuelve a probar |
 | S07 | Candidata que lleva un VIF a 6 | Descartada en ese paso |
 | S08 | Datos con 3 variables útiles y 5 de ruido | El forward elige las 3 y para por mejora < 0,5 pp |
 | S09 | 20 variables útiles | Para en 15 |
@@ -893,7 +920,9 @@ no vistos → WoE 0; < 10 préstamos en un tramo → error.
 | S12 | Variable de `psi_exempt` con PSI 0,3 | No cae por F2; su PSI, el año y el motivo se publican. Con IV bajo cae por F1 |
 
 Además: Spearman con empates calculado a mano; VIF a mano con 3 variables (frente a `1 / (1 − R²)`); PSI con un
-tramo vacío (suelo); filtros de punta a punta con el binning real. S06-S09 llegan con el forward.
+tramo vacío (suelo); filtros de punta a punta con el binning real. En el forward: la obligatoria entra en el paso 0
+aunque otra tenga más Gini; signo incorrecto solo en un fold → entra y se cuenta (decisión 60); constante en un fold →
+el Gini de ese fold es el del modelo sin ella (decisión 61); empates por nombre.
 
 ### 11.7 Modelos, calibración y puntos (`test_pd_models.py`)
 
@@ -907,6 +936,10 @@ tramo vacío (suelo); filtros de punta a punta con el binning real. S06-S09 lleg
 | K06 | Isotónica | Monótona, en [0, 1] y ajustada solo con `calibration` |
 | K07 | LightGBM con restricción creciente | La PD no baja al subir la variable, con el resto fijo |
 | K08 | Dos entrenamientos con la misma configuración | Modelos y predicciones idénticos |
+
+Además: los coeficientes de `scikit-learn` con `alpha=0.0` coinciden con los de `statsmodels` (1e-6) y con `alpha=1.0`
+no; el error agrupado coincide con el sándwich calculado a mano; p > 0,05 → hallazgo y la variable se queda; signo
+incorrecto, VIF ≥ 5 o falta de convergencia → error. K06-K08 llegan con el retador.
 
 ### 11.8 Métricas y veredicto (`test_pd_validation.py`)
 
@@ -938,8 +971,9 @@ tramo vacío (suelo); filtros de punta a punta con el binning real. S06-S09 lleg
 | R07 | Tabla sintética con PD conocidas en dos trimestres | `oe_by_quarter_{v}.csv` con defaults / suma de PD exactos por trimestre y segmento |
 
 Además: con `sampling.mode: dev`, todo se escribe en `reports/pd_model/dev/`; falta una columna → código 2 y nada
-escrito; el resumen de la terminal cabe en cp1252 (consola de Windows). Mientras `pd.train` solo haga el binning y los
-filtros, R01 comprueba sus salidas.
+escrito; el resumen de la terminal cabe en cp1252 (consola de Windows); `--mode` manda sobre el YAML; el JSON publicado
+y `binning_{segment}.csv` tienen los mismos tramos, fusiones y supresiones. Mientras `pd.train` se construya por etapas,
+R01 comprueba las salidas de las que ya existen.
 
 ### 11.10 La Fase 2 está terminada cuando
 
@@ -954,6 +988,15 @@ filtros, R01 comprueba sus salidas.
    siguen marcadas.
 7. El repositorio no contiene datos de Freddie Mac, ni series descargadas, ni `models/`.
 8. El workflow de CI ejecuta la suite completa y `ruff` en cada push.
+
+### 11.11 Lista de cierre antes de hacer público el repositorio
+
+El repositorio es privado. Antes de cambiarlo a público:
+
+- [ ] **Historial de git:** decidir entre **mantener el historial**, con la limitación documentada (los CSV de binning de
+  `e75e6ea`, restados de los actuales, permiten despejar cinco celdas de menos de 10 préstamos; decisión 63), o
+  **publicarlo con el historial aplastado** en un solo commit, que las elimina pero pierde la traza de cómo se construyó
+  el proyecto.
 
 ## 12. Requisito para la Fase 3: el satélite se estima sobre el O/E (decisión 53)
 

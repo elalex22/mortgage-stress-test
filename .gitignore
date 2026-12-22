@@ -18,6 +18,9 @@ wheels/
 # --- Salidas de iteracion (sampling.mode: dev); se publican las de full ---
 /reports/pd_model/dev/
 
+# --- Modelos completos (decision 63): pueden describir pocos prestamos ---
+/models/
+
 # --- Secretos y configuracion personal ---
 .env
 CLAUDE.local.md

@@ -1,8 +1,8 @@
-"""Filtros previos al forward (docs/SPEC_fase2.md §11.6; decisiones 43 y 56).
+"""Filtros previos y selección forward (docs/SPEC_fase2.md §11.6; decisiones 43, 44, 56, 60 y 61).
 
 Casi todos los tests construyen los tramos a mano (sin optbinning): así el IV, el PSI y la correlación de cada
-variable son los que el test decide, y cada filtro se prueba aislado. El último usa el binning real de punta a punta.
-Los S06-S09 (forward) llegarán con su código.
+variable son los que el test decide, y cada filtro se prueba aislado. El forward se prueba con matrices de WoE sintéticas: solo el test B10 y el de punta a
+punta de los filtros usan el binning real.
 """
 
 import math
@@ -16,6 +16,7 @@ import pytest
 from fixtures.pd_binning import yearly
 from scipy.stats import spearmanr
 
+from mortgage_stress_test.pd import selection as selection_module
 from mortgage_stress_test.pd.binning import (
     Bin,
     SegmentBinning,
@@ -35,6 +36,21 @@ from mortgage_stress_test.pd.filters import (
     psi_by_year,
     spearman_matrix,
     vif,
+)
+from mortgage_stress_test.pd.selection import (
+    ADDED,
+    BELOW_GAIN,
+    FORCED_STEP,
+    NOT_BEST,
+    OUT_SIGN,
+    OUT_VIF,
+    FoldData,
+    SelectionData,
+    SelectionError,
+    fit_logit,
+    forward,
+    gini,
+    selection_data,
 )
 
 REPO = Path(__file__).parents[1]
@@ -368,3 +384,253 @@ def test_variable_not_exempt_still_falls_by_f2():
         OUT_F2,
         False,
     )
+
+
+# --- Forward (S06-S09; decisiones 44, 60 y 61) ----------------------------------------------------------------------
+
+FOLD_YEARS = (2006, 2009, 2012, 2015, 2018)
+
+
+def draw(
+    columns, effects: dict[str, float], n: int, rng
+) -> tuple[np.ndarray, np.ndarray]:
+    """Matriz con las columnas de `columns(rng, n)` y un default con logit −2 + Σ efecto·columna."""
+    data = columns(rng, n)
+    z = -2.0 + sum(effect * data[name] for name, effect in effects.items())
+    y = (rng.random(n) < 1 / (1 + np.exp(-z))).astype(np.int64)
+    return np.column_stack(list(data.values())), y
+
+
+def make_data(columns, effects, n: int = 6_000, years=FOLD_YEARS, seed: int = 0):
+    rng = np.random.default_rng(seed)
+    names = tuple(columns(rng, 2))
+    x, y = draw(columns, effects, n, rng)
+    folds = tuple(
+        FoldData(year, *draw(columns, effects, n, rng), *draw(columns, effects, n, rng))
+        for year in years
+    )
+    return SelectionData("current", names, x, y, folds)
+
+
+def independent(*names: str):
+    return lambda rng, n: {name: rng.normal(size=n) for name in names}
+
+
+def with_forced(*names: str, **changes):
+    return replace(SELECTION, forced_variables=names, **changes)
+
+
+def rows_of(result, step: int) -> dict:
+    return {r.variable: r for r in result.steps if r.step == step}
+
+
+def test_gini_by_hand():
+    y = np.array([0, 0, 1, 1])
+    assert gini(y, np.array([1.0, 2.0, 3.0, 4.0])) == 1.0
+    assert gini(y, np.array([4.0, 3.0, 2.0, 1.0])) == -1.0
+    assert gini(y, np.zeros(4)) == 0.0  # todo empatado
+    # Pares (evento, no evento): 1,5 aciertos de 4 (un empate cuenta 0,5)... AUC = 0,625 -> Gini 0,25.
+    assert gini(y, np.array([1.0, 3.0, 2.0, 3.0])) == pytest.approx(0.25)
+
+
+def test_gini_ignores_floating_point_noise_in_ties():
+    y = np.array([0, 1, 0, 1])
+    exact = np.array([0.3, 0.3, 0.1, 0.1])
+    noisy = exact + np.array([0.0, 4e-17, 1e-16, 0.0])
+    assert gini(y, noisy) == gini(y, exact)
+
+
+def test_forced_variable_is_first_even_if_another_has_more_gini():
+    data = make_data(
+        independent("ltv_indexed", "strong"), {"ltv_indexed": -0.3, "strong": -1.5}
+    )
+    result = forward(data, with_forced("ltv_indexed"))
+    assert result.selected == ("ltv_indexed", "strong")
+    start = rows_of(result, 0)
+    assert list(start) == ["ltv_indexed"]
+    assert start["ltv_indexed"].decision == FORCED_STEP
+    assert start["ltv_indexed"].gain_pp is None
+    added = rows_of(result, 1)["strong"]
+    assert added.decision == ADDED
+    assert added.gain_pp == pytest.approx(
+        100 * (added.gini_mean - start["ltv_indexed"].gini_mean)
+    )
+    assert added.gini_mean == pytest.approx(np.mean(list(added.gini_by_fold.values())))
+    assert tuple(added.gini_by_fold) == FOLD_YEARS
+    assert added.folds_improved == 5
+
+
+def suppressor(rng, n):
+    """`twin` acompaña a `ltv_indexed` (ρ ≈ 0,8) pero, dado `ltv_indexed`, su efecto va al revés."""
+    ltv = rng.normal(size=n)
+    return {
+        "ltv_indexed": ltv,
+        "twin": 0.8 * ltv + 0.6 * rng.normal(size=n),
+        "good": rng.normal(size=n),
+    }
+
+
+def test_s06_positive_coefficient_is_discarded_in_that_step_only():
+    data = make_data(suppressor, {"ltv_indexed": -1.5, "twin": 0.8, "good": -0.8})
+    # Sola, `twin` tiene el signo correcto: el problema solo se ve en el modelo conjunto.
+    alone = fit_logit(data.x[:, [1]], data.y, "twin")
+    assert alone.coefficients[0] < 0
+    result = forward(data, with_forced("ltv_indexed"))
+    assert result.selected == ("ltv_indexed", "good")
+    first = rows_of(result, 1)["twin"]
+    assert first.decision == OUT_SIGN
+    assert "twin" in first.reason
+    assert first.max_vif < SELECTION.max_vif
+    assert (
+        first.gain_pp > SELECTION.min_gini_gain_pp
+    )  # lo que cuesta la regla, a la vista
+    assert rows_of(result, 2)["twin"].decision == OUT_SIGN  # se vuelve a probar
+
+
+def collinear(rng, n):
+    a, b = rng.normal(size=n), rng.normal(size=n)
+    return {"a": a, "b": b, "sum": (a + b) / np.sqrt(2) + 0.447 * rng.normal(size=n)}
+
+
+def test_s07_vif_of_6_is_discarded_even_with_pairwise_correlations_below_the_limit():
+    data = make_data(collinear, {"a": -0.8, "b": -0.8, "sum": -0.8})
+    corr = np.corrcoef(data.x.T)
+    assert (
+        np.max(np.abs(corr - np.eye(3))) < SELECTION.max_abs_corr
+    )  # F3 no la habría visto
+    result = forward(data, with_forced("a", "b"))
+    row = rows_of(result, 1)["sum"]
+    assert row.decision == OUT_VIF
+    assert row.max_vif == pytest.approx(6.0, abs=0.5) and row.max_vif_variable == "sum"
+    assert result.selected == ("a", "b")
+    assert "admisible" in result.stop_reason
+
+
+@pytest.mark.slow
+def test_s08_forward_picks_the_3_useful_and_stops():
+    useful = {"ltv_indexed": -0.9, "u1": -0.7, "u2": -0.5}
+    noise = [f"noise{i}" for i in range(5)]
+    data = make_data(independent(*useful, *noise), useful, n=15_000)
+    result = forward(data, with_forced("ltv_indexed"))
+    assert result.selected == ("ltv_indexed", "u1", "u2")
+    last = rows_of(result, 3)
+    assert {r.decision for r in last.values()} <= {BELOW_GAIN, NOT_BEST, OUT_SIGN}
+    best = [r for r in last.values() if r.decision == BELOW_GAIN]
+    assert len(best) == 1 and best[0].gain_pp < 0.5
+    assert "0.5" in result.stop_reason
+
+
+@pytest.mark.slow
+def test_s09_stops_at_15_variables_counting_the_forced():
+    names = [f"v{i:02d}" for i in range(20)]
+    data = make_data(
+        independent(*names), dict.fromkeys(names, -0.5), n=8_000, years=(2009, 2015)
+    )
+    result = forward(data, with_forced("v00"))
+    assert len(result.selected) == 15 and result.selected[0] == "v00"
+    assert "15" in result.stop_reason
+
+
+def test_wrong_sign_only_in_a_fold_is_reported_but_does_not_block():
+    """Decisión 60: bloquea el ajuste con el desarrollo completo; los folds solo informan."""
+    columns = independent("ltv_indexed", "x")
+    data = make_data(columns, {"ltv_indexed": -0.8, "x": -0.8})
+    rng = np.random.default_rng(9)
+    flipped = draw(columns, {"ltv_indexed": -0.8, "x": 0.5}, 6_000, rng)
+    first = data.folds[0]
+    odd = FoldData(first.year, *flipped, first.x_test, first.y_test)
+    result = forward(
+        replace(data, folds=(odd, *data.folds[1:])), with_forced("ltv_indexed")
+    )
+    row = rows_of(result, 1)["x"]
+    assert (row.decision, row.folds_wrong_sign, row.folds_improved) == (ADDED, 1, 4)
+
+
+def test_constant_in_a_fold_is_neutral_there():
+    """Decisión 61: en ese fold el Gini es el del modelo sin ella y no cuenta como signo incorrecto."""
+    data = make_data(independent("ltv_indexed", "x"), {"ltv_indexed": -0.8, "x": -0.8})
+    first = data.folds[0]
+    x_train, x_test = first.x_train.copy(), first.x_test.copy()
+    x_train[:, 1] = x_test[:, 1] = 0.0
+    single_bin = FoldData(first.year, x_train, first.y_train, x_test, first.y_test)
+    result = forward(
+        replace(data, folds=(single_bin, *data.folds[1:])), with_forced("ltv_indexed")
+    )
+    start, row = rows_of(result, 0)["ltv_indexed"], rows_of(result, 1)["x"]
+    assert row.decision == ADDED
+    assert row.gini_by_fold[first.year] == start.gini_by_fold[first.year]
+    assert (row.folds_constant, row.folds_wrong_sign, row.folds_improved) == (1, 0, 4)
+
+
+def test_ties_are_broken_by_name_and_a_duplicate_has_infinite_vif():
+    def columns(rng, n):
+        same = rng.normal(size=n)
+        return {"ltv_indexed": rng.normal(size=n), "zeta": same, "alfa": same}
+
+    data = make_data(columns, {"ltv_indexed": -0.8, "zeta": -0.8})
+    result = forward(data, with_forced("ltv_indexed"))
+    assert result.selected == ("ltv_indexed", "alfa")
+    duplicate = rows_of(result, 2)["zeta"]
+    assert duplicate.decision == OUT_VIF and math.isinf(duplicate.max_vif)
+    assert duplicate.gini_mean is None  # no se puede ajustar: no hay Gini que enseñar
+
+
+def test_wrong_sign_in_the_forced_variables_is_an_error():
+    data = make_data(independent("ltv_indexed"), {"ltv_indexed": 0.8})
+    with pytest.raises(SelectionError, match="ltv_indexed"):
+        forward(data, with_forced("ltv_indexed"))
+
+
+def test_fold_without_defaults_is_named_in_the_error():
+    data = make_data(independent("ltv_indexed"), {"ltv_indexed": -0.8}, n=500)
+    bad = replace(data.folds[1], y_test=np.zeros(500, dtype=np.int64))
+    folds = (data.folds[0], bad, *data.folds[2:])
+    with pytest.raises(SelectionError, match="2009"):
+        forward(replace(data, folds=folds), with_forced("ltv_indexed"))
+
+
+def test_non_convergence_is_an_error(monkeypatch):
+    monkeypatch.setattr(selection_module, "MAX_ITER", 1)
+    data = make_data(independent("ltv_indexed"), {"ltv_indexed": -0.8}, n=500)
+    with pytest.raises(SelectionError, match="no converge"):
+        forward(data, with_forced("ltv_indexed"))
+
+
+def yearly_config():
+    """El desarrollo de `yearly()` empieza en 2003; dos folds de selección."""
+    development = replace(CONFIG.periods.development, start=date(2003, 3, 1))
+    return replace(
+        CONFIG,
+        periods=replace(
+            CONFIG.periods, development=development, cv_selection_years=(2006, 2009)
+        ),
+        binning=replace(
+            CONFIG.binning,
+            trends={"x": "ascending", "stable": "ascending"},
+            categorical=(),
+            binary=(),
+        ),
+    )
+
+
+def test_b10_the_bins_of_a_fold_only_depend_on_its_train():
+    """Cambiar todas las filas posteriores al train del fold 2006 no cambia el WoE de su train, y sí el del
+    desarrollo completo."""
+    config = yearly_config()
+    data = yearly()
+    later = pl.col("snapshot_date") > date(2005, 3, 1)
+    altered = data.with_columns(
+        x=pl.when(later).then(100 - pl.col("x")).otherwise(pl.col("x"))
+    )
+    results = []
+    for frame in (data, altered):
+        binning = fit_segment(frame, config.binning, "current")
+        results.append(selection_data(binning, frame, config, ("x",)))
+    before, after = results
+    assert [f.year for f in before.folds] == [2006, 2009]
+    assert np.array_equal(before.folds[0].x_train, after.folds[0].x_train)
+    assert not np.array_equal(before.x, after.x)
+    n_train = data.filter(pl.col("snapshot_date") <= date(2005, 3, 1)).height
+    n_test = data.filter(pl.col("snapshot_date").dt.year() == 2006).height
+    fold = before.folds[0]
+    assert (len(fold.y_train), len(fold.y_test)) == (n_train, n_test)

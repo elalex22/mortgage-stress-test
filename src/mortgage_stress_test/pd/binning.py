@@ -4,7 +4,7 @@ y 55).
 **Qué hace `optbinning` y qué hacemos nosotros.** `optbinning` solo decide los CORTES de las variables numéricas
 (con la forma de la tasa de default fijada en configs/). Las categorías se agrupan aquí (decisión 55). Los recuentos, el WoE y el
 IV se calculan aquí, a partir de la asignación de cada fila a su tramo, por tres motivos:
-1. Hay reglas que `optbinning` no conoce: el Missing con pocos eventos toma el WoE del tramo más parecido, las
+1. Hay reglas que `optbinning` no conoce: el Missing con pocos eventos se fusiona con el tramo más parecido, las
    binarias no se optimizan, el DTI de las Relief Refinance vale 0 y cada tramo necesita 10 préstamos distintos.
 2. `OptimalBinning.transform(metric="indices")` manda los nulos al primer tramo (comprobado con la versión 1.1.0):
    asignar los tramos con los cortes evita depender de ese comportamiento.
@@ -20,7 +20,9 @@ distintos. Si no:
 - una categórica fusiona el grupo que no los cumple (empezando por el de menos eventos) con el grupo de WoE más
   cercano, hasta que todos los cumplan; si quedan más de `max_n_bins` grupos, se fusionan los dos de WoE más cercano;
 - una binaria fusiona sus dos categorías;
-- el Missing usa el WoE del tramo regular con el WoE más cercano al suyo.
+- el Missing se fusiona con el tramo regular de WoE más cercano al suyo, y el WoE se recalcula con los recuentos
+  conjuntos (decisión 63). Si solo tomara prestado el WoE, comparar ese WoE con los recuentos publicados permitiría
+  despejar cuántos nulos y defaults hay en la celda pequeña.
 Para comparar WoE se usan los recuentos con +0,5, que lo definen aunque un grupo no tenga eventos. El 5 % de filas
 solo rige los cortes de las numéricas: lo que estabiliza un WoE son los eventos, no la fracción de filas, y las
 categorías raras (2-4 viviendas, segunda residencia...) pueden ser muy informativas.
@@ -28,7 +30,7 @@ categorías raras (2-4 viviendas, segunda residencia...) pueden ser muy informat
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import optbinning
@@ -45,6 +47,9 @@ MISSING = "Missing"
 # el efecto del programa lo lleva `is_relief_refinance`.
 NEUTRAL_RULES = {"orig_dti": "is_relief_refinance"}
 RELIEF_LABEL = "Relief Refinance (WoE 0)"
+MERGED_SUFFIX = (
+    ", incluye Missing"  # tramo regular con los nulos fusionados (decisión 63)
+)
 OPTBINNING_VERSION = optbinning.__version__
 # Margen para comparar con optbinning y para la forma: los dos calculan con float64 sobre los mismos recuentos.
 TOLERANCE = 1e-9
@@ -58,7 +63,8 @@ class BinningError(ValueError):
 class Bin:
     """Un tramo. `kind`: `regular` (optimizado o categoría), `missing` o `relief_refinance`.
 
-    `woe` es el que se aplica al transformar: el propio, o el prestado si es un Missing fusionado (ver `note`).
+    `woe` es el que se aplica al transformar y sale siempre de los recuentos del propio tramo (0 en Relief Refinance).
+    Un tramo regular puede incluir los nulos (`MERGED_SUFFIX` en la etiqueta y el motivo en `note`).
     """
 
     label: str
@@ -83,7 +89,7 @@ class Bin:
 @dataclass(frozen=True, slots=True)
 class VariableBinning:
     """Tramos de una variable en un segmento. `bins` tiene primero los regulares (en orden), luego el Missing (si
-    había nulos al ajustar) y luego el de Relief Refinance (solo el DTI)."""
+    había nulos al ajustar y tienen tramo propio) y luego el de Relief Refinance (solo el DTI)."""
 
     name: str
     kind: str  # numeric | categorical | binary
@@ -100,6 +106,9 @@ class VariableBinning:
         None  # +1 si optbinning usa la convención de la spec; None si no se pudo comprobar
     )
     neutral_flag: str | None = None  # columna cuyas filas reciben WoE 0 (decisión 40)
+    missing_in: int | None = (
+        None  # tramo regular con el que se fusionó el Missing (decisión 63)
+    )
 
     @property
     def iv(self) -> float:
@@ -126,7 +135,10 @@ class VariableBinning:
             lookup = {cat: i for i, group in enumerate(self.groups) for cat in group}
             index = np.array([lookup.get(v, -1) for v in values], dtype=np.int64)
             missing = np.array([v is None for v in values], dtype=bool)
-        index = np.where(missing, self._position("missing"), index)
+        nulls = (
+            self._position("missing") if self.missing_in is None else self.missing_in
+        )
+        index = np.where(missing, nulls, index)
         if n_regular == 0:
             index = np.where(missing, index, -1)
         if self.neutral_flag is not None:
@@ -300,38 +312,60 @@ def fit_variable(
     counts = _counts_by_index(index, y, loans, n_regular + 1)
     regular_counts, missing_counts = counts[:n_regular], counts[n_regular]
 
-    regular_woe = []
-    for label, c in zip(labels, regular_counts, strict=True):
-        if c.events == 0 or c.non_events == 0:
-            raise BinningError(
-                f"{name}, tramo {label}: sin eventos o sin no eventos, el WoE sería infinito"
-            )
-        regular_woe.append(woe(c.non_events, c.events, total_non_events, total_events))
-
     bins = [
-        Bin(
-            label,
-            "regular",
-            c.rows,
-            c.loans,
-            c.events,
-            w,
-            _iv(c, w, total_non_events, total_events),
-            event_loans=c.event_loans,
-        )
-        for label, c, w in zip(labels, regular_counts, regular_woe, strict=True)
+        _bin(name, label, "regular", c, total_non_events, total_events)
+        for label, c in zip(labels, regular_counts, strict=True)
     ]
-    if missing_counts.rows:
+    # La forma, los mínimos y la comparación con optbinning se comprueban sobre los tramos SIN los nulos.
+    result = VariableBinning(
+        name=name,
+        kind=kind,
+        trend=trend,
+        bins=tuple(bins),
+        splits=splits,
+        groups=groups,
+        status=status,
+        optbinning_sign=_optbinning_sign(name, bins, table),
+        neutral_flag=neutral,
+    )
+    check_binning(result, params, n_fit_rows=len(y))
+
+    missing_in = None
+    if missing_counts.rows and not bins:  # todo nulo: no hay con qué comparar
+        c = missing_counts
+        note = "Variable sin valores: WoE 0"
         bins.append(
-            _missing_bin(
-                missing_counts,
-                labels,
-                regular_woe,
-                total_non_events,
-                total_events,
-                params,
-            )
+            Bin(MISSING, "missing", c.rows, c.loans, c.events, 0.0, 0.0, note, c.event_loans)
+        )  # fmt: skip
+    elif missing_counts.rows and _own_bin_allowed(
+        missing_counts, params.min_bin_n_event
+    ):
+        bins.append(
+            _bin(name, MISSING, "missing", missing_counts, total_non_events, total_events)
+        )  # fmt: skip
+    elif missing_counts.rows:
+        missing_in = _nearest_bin(missing_counts, bins, total_non_events, total_events)
+        # Se vuelve a contar con los nulos dentro: un préstamo puede tener filas con y sin dato.
+        joint = _counts_by_index(
+            np.where(missing, missing_in, regular_index), y, loans, n_regular
+        )[missing_in]
+        host = _bin(
+            name,
+            labels[missing_in] + MERGED_SUFFIX,
+            "regular",
+            joint,
+            total_non_events,
+            total_events,
         )
+        bins[missing_in] = host
+        note = (
+            f"incluye el Missing, con menos de {params.min_bin_n_event} eventos o no eventos o de {MIN_LOANS} "
+            "préstamos: fusionado con el tramo de WoE más cercano (decisión 63)"
+        )
+        if trend is not None and not shape_holds([b.event_rate for b in bins], trend):
+            note += f"; la fusión rompe la forma {trend}, que los tramos sin nulos sí respetan"
+        bins[missing_in] = replace(host, note=note)
+
     if rr_frame is not None and rr_frame.height:
         rr_y = _target(rr_frame)
         bins.append(
@@ -347,20 +381,25 @@ def fit_variable(
                 note="DTI nulo por construcción en las Relief Refinance: WoE 0; el efecto lo lleva is_relief_refinance",
             )
         )
+    return replace(result, bins=tuple(bins), missing_in=missing_in)
 
-    result = VariableBinning(
-        name=name,
-        kind=kind,
-        trend=trend,
-        bins=tuple(bins),
-        splits=splits,
-        groups=groups,
-        status=status,
-        optbinning_sign=_optbinning_sign(name, bins[:n_regular], table),
-        neutral_flag=neutral,
-    )
-    check_binning(result, params, n_fit_rows=len(y))
-    return result
+
+def _bin(
+    name: str,
+    label: str,
+    kind: str,
+    c: _Counts,
+    total_non_events: int,
+    total_events: int,
+) -> Bin:
+    """Tramo con el WoE y el IV de sus propios recuentos."""
+    if c.events == 0 or c.non_events == 0:
+        raise BinningError(
+            f"{name}, tramo {label}: sin eventos o sin no eventos, el WoE sería infinito"
+        )
+    w = woe(c.non_events, c.events, total_non_events, total_events)
+    iv = _iv(c, w, total_non_events, total_events)
+    return Bin(label, kind, c.rows, c.loans, c.events, w, iv, event_loans=c.event_loans)
 
 
 def _iv(
@@ -369,59 +408,12 @@ def _iv(
     return (c.non_events / total_non_events - c.events / total_events) * woe_value
 
 
-def _missing_bin(
-    c: _Counts,
-    labels: Sequence[str],
-    regular_woe: Sequence[float],
-    total_non_events: int,
-    total_events: int,
-    params: BinningConfig,
-) -> Bin:
-    if not regular_woe:  # todo nulo: no hay con qué comparar
-        return Bin(
-            MISSING,
-            "missing",
-            c.rows,
-            c.loans,
-            c.events,
-            0.0,
-            0.0,
-            note="Variable sin valores: WoE 0",
-            event_loans=c.event_loans,
-        )
-    if _own_bin_allowed(c, params.min_bin_n_event):
-        own = woe(c.non_events, c.events, total_non_events, total_events)
-        return Bin(
-            MISSING,
-            "missing",
-            c.rows,
-            c.loans,
-            c.events,
-            own,
-            _iv(c, own, total_non_events, total_events),
-            event_loans=c.event_loans,
-        )
-    # Pocos eventos: se usa el WoE del tramo regular más parecido. El +0,5 solo sirve para elegirlo.
-    smoothed = woe(c.non_events + 0.5, c.events + 0.5, total_non_events, total_events)
-    nearest = min(
-        range(len(regular_woe)), key=lambda i: (abs(regular_woe[i] - smoothed), i)
-    )
-    borrowed = regular_woe[nearest]
-    note = (
-        f"Missing con menos de {params.min_bin_n_event} eventos o no eventos o de {MIN_LOANS} préstamos: "
-        f"usa el WoE del tramo {labels[nearest]}"
-    )
-    return Bin(
-        MISSING,
-        "missing",
-        c.rows,
-        c.loans,
-        c.events,
-        borrowed,
-        _iv(c, borrowed, total_non_events, total_events),
-        note,
-        c.event_loans,
-    )
+def _nearest_bin(
+    c: _Counts, bins: Sequence[Bin], total_non_events: int, total_events: int
+) -> int:
+    """Tramo con el WoE más cercano al de `c`. El +0,5 solo sirve para elegirlo; a igual distancia, el primero."""
+    smoothed = _smoothed_woe(c, total_non_events, total_events)
+    return min(range(len(bins)), key=lambda i: (abs(bins[i].woe - smoothed), i))
 
 
 def _optbinning(
@@ -667,16 +659,19 @@ def check_binning(
 
 
 def fit_segment(
-    frame: pl.DataFrame, params: BinningConfig, segment: str
+    frame: pl.DataFrame,
+    params: BinningConfig,
+    segment: str,
+    names: Sequence[str] | None = None,
 ) -> SegmentBinning:
-    """Binning de todas las candidatas de configs/ con las filas de `frame`. En la CV, `frame` es el train del fold:
-    el binning nunca ve más filas que las que recibe (B10)."""
+    """Binning de las candidatas de configs/ (o solo de `names`) con las filas de `frame`. En la CV, `frame` es el
+    train del fold: el binning nunca ve más filas que las que recibe (B10)."""
     y = _target(frame)
     variables = {
         name: fit_variable(
             frame, name, params.kind(name), params.trends.get(name), params
         )
-        for name in params.candidates
+        for name in (params.candidates if names is None else names)
     }
     return SegmentBinning(
         segment=segment,

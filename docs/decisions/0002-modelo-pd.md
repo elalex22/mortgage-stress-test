@@ -48,6 +48,10 @@ la decisión 42). Toda la evidencia numérica es agregada (consultas del 2026-12
 | 57 | PSI del DTI | Sin las filas de Relief Refinance |
 | 58 | Canal | Armonizado en Retail frente a TPO (B, C y T) |
 | 59 | PSI de composición | `loan_age_months` y `upb_ratio` exentas de F2, con su PSI publicado |
+| 60 | Signo y VIF en el forward | Bloquean en el ajuste con el desarrollo completo; en los folds solo se informan |
+| 61 | Tramo único en un fold | La variable es neutra en ese fold |
+| 62 | Variable no significativa | Hallazgo del informe; no se quita |
+| 63 | Missing sin los mínimos | Se fusiona de verdad con su tramo más cercano, también en el modelo |
 
 ## Muestra y particiones
 
@@ -173,6 +177,12 @@ la decisión 42). Toda la evidencia numérica es agregada (consultas del 2026-12
   mucho más. Se cuantifica un ajuste post-modelo (O/E de esas filas) y se documenta. En 2020-2021, la EBA, el BCE y los
   auditores aceptaron overlays para las moratorias en lugar de reestimar los modelos.
 - **Coste:** el overlay no se aplica a la PD guardada; la Fase 3 decide cómo usarlo.
+- **Resultado en modo completo (2026-12-22): la variable no entra en ninguna scorecard.** `in_forbearance_model` cae por
+  F1 (IV ≈ 0). El desarrollo acaba en 2018 y el forbearance masivo es de 2020, que está en el OOT:
+  - en `delinquent` hay 419 filas en forbearance (0,9 %), con un 47,7 % de default frente al 32,4 % del resto. El
+    efecto existe, pero con tan pocas filas el IV es 0,004: el IV mide cuánto separa la variable en el conjunto;
+  - en `current`, la categoría no llega a 50 eventos y se queda en un tramo único (decisión 55).
+  - **Consecuencia:** el efecto de la moratoria lo recoge solo el overlay, no el modelo.
 
 ### 42. SATO y estado judicial; sin incentivo de refinanciación
 - **SATO:** el tipo original menos el PMMS del mes de originación. El tipo absoluto depende del año; el diferencial
@@ -247,6 +257,12 @@ la decisión 42). Toda la evidencia numérica es agregada (consultas del 2026-12
 - El Lasso elige bien, pero sus coeficientes encogidos tienen sesgo y son poco habituales en una scorecard
   regulatoria.
 - Durante la selección se usa `scikit-learn` por velocidad; el modelo final, `statsmodels`.
+- **Sin penalización, comprobado en la documentación de la versión instalada (scikit-learn 1.10.0,** docstring de
+  `LogisticRegression` en `sklearn/linear_model/_logistic.py`**):**
+  - líneas 1152-1154: `alpha : float, default=1.0`; "`alpha = 0` is equivalent to unpenalized logistic regression";
+  - líneas 1172-1175: "`C` was deprecated in version 1.10 and will be removed in 1.14. Use `alpha` instead".
+  - El valor por defecto (`alpha=1.0`) **sí penaliza**, así que el código escribe siempre `alpha=0.0`. Un test compara los
+    coeficientes con los de `statsmodels` y comprueba que con `alpha=1.0` esa comparación falla.
 
 ### 45. Monotonía obligatoria con forma a priori
 **Descartado:** monotonía preferida con excepciones decididas al ver los datos; binning libre.
@@ -427,8 +443,9 @@ Tomadas con el usuario el 2026-12-21, al planificar la implementación.
 - **Regla:** tramo propio si tiene ≥ `min_bin_n_event` (50) eventos y ≥ 10 préstamos distintos (la regla de las
   celdas pequeñas, para poder publicarlo). Al implementar se añadió ≥ 50 **no eventos**: el WoE es un cociente y los
   dos lados necesitan recuentos (en la práctica no limita nada).
-- Si no los cumple: el **Missing** usa el WoE del tramo regular con el WoE más cercano al suyo (calculado con +0,5 en
-  los recuentos solo para elegirlo) y el informe lo anota; una **binaria** fusiona sus dos categorías (un tramo, IV 0,
+- Si no los cumple: el **Missing** se une al tramo regular con el WoE más cercano al suyo (calculado con +0,5 en los
+  recuentos solo para elegirlo) y el informe lo anota (al principio solo tomaba prestado su WoE; desde la decisión 63
+  se fusiona y el WoE se recalcula); una **binaria** fusiona sus dos categorías (un tramo, IV 0,
   cae en F1).
 - **Por qué no el 5 %:** lo que estabiliza un WoE son los eventos, no la fracción de filas. Con el 5 %, flags raros
   pero muy informativos (el forbearance) desaparecerían aunque tuvieran miles de eventos.
@@ -514,6 +531,11 @@ moderado, y la regla habría sido la misma con cualquier IV. Las cifras son agre
   Broker tiene menos incentivos a la calidad); antes de 2009 no se puede recuperar.
 - **Limitación:** según la guía, T también se usa cuando no consta ningún canal. Algunos préstamos T anteriores a 2009
   podrían ser Retail sin informar y quedan en `tpo`; los datos no permiten separarlos.
+- **Efecto sobre el IV (segmento `current`):** `channel` sin agrupar tenía un IV de 0,22 en `dev`; `channel_group` tiene
+  0,04 en `dev` (la misma muestra) y 0,05 en el modo completo. **La mayor parte del poder de `channel` era el efecto
+  cosecha:** T equivalía a "originado antes de 2009", las cosechas que vivieron la crisis. Era un IV alto por la razón
+  equivocada: en el OOT no hay T nuevas y ese poder habría desaparecido.
+  - **Matiz:** la caída incluye también lo que se pierde al no separar Broker de Correspondent. No se ha medido aparte.
 - Tests: derivación en `test_pd_sampling.py`; `channel` como candidata da error en la configuración (S10).
 
 ### 59. `loan_age_months` y `upb_ratio`, exentas de F2 por composición
@@ -531,6 +553,78 @@ moderado, y la regla habría sido la misma con cualquier IV. Las cifras son agre
 - **Riesgo:** una variable de composición inestable puede ordenar distinto en el OOT si la cartera envejece; el PSI
   del score y el Gini por año (§7) lo vigilan.
 - Test S12; la configuración exige un motivo no vacío para cada exención.
+
+### Comprobación en modo completo: `orig_cltv` en `delinquent`
+No es una decisión nueva, sino una prueba de que la regla común funciona.
+- **En `dev`** (5 % de los préstamos), `orig_cltv` caía por F2 en el segmento en mora: PSI máximo de 0,31, en 2004.
+- **En el modo completo** (25 %) pasa: 0,16 en 2004 y un máximo de 0,18, en 2002, por debajo de 0,25.
+- **Causa: ruido muestral.** Con pocos préstamos en mora por año, la distribución por tramos de un año se aleja de la
+  media por puro azar, y el PSI siempre suma esas diferencias, nunca las compensa. Queda algo de movimiento real (0,18 no
+  es 0), pero lo que superaba el límite era ruido.
+- **No se eximió, y eso confirma la regla.** En `dev` no había ninguna causa que justificara tratarla de otra forma: ni
+  una medida contaminada (57), ni un cambio de definición (58), ni un cambio de composición identificado (59). Eximirla
+  "porque su IV es aceptable" habría sido decidir mirando el IV, y además innecesario.
+- **Consecuencia práctica:** `dev` sirve para comprobar que el código funciona. Qué variables pasan los filtros se
+  decide con `full`.
+
+## Decisiones al implementar el forward y las scorecards (§4.5 y §5.1)
+
+Tomadas con el usuario el 2026-12-22, al planificar la implementación.
+
+### 60. El signo y el VIF bloquean en el ajuste con el desarrollo completo
+**Descartado:** bloquear también si fallan en la mayoría de los folds; bloquear si fallan en cualquier fold.
+- **La duda:** §4.5 descartaba una candidata si "algún coeficiente" salía con el signo incorrecto o "algún VIF" llegaba
+  a 5, sin decir en qué ajuste. En cada paso hay seis: uno por fold, con sus propios tramos, y el del desarrollo completo.
+- **Por qué el completo:** es el modelo que se va a usar, con sus tramos definitivos. Los folds tempranos del segmento en
+  mora tienen pocas filas, y un signo cambiado allí puede ser solo ruido.
+- **La inestabilidad no queda sin vigilar:** `variable_selection_{segment}.csv` publica en cuántos folds sale algún signo
+  incorrecto, y una variable que cambia de signo empeora el Gini fuera de tiempo, que es el criterio de entrada.
+- **Coste:** un sexto ajuste por candidata, y puede entrar una variable inestable en algún periodo (visible en el CSV).
+
+### 61. Una variable con un solo tramo en un fold es neutra en ese fold
+**Descartado:** descartar la candidata si es constante en algún fold.
+- **Cuándo pasa:** con pocos datos (fold de 2006) o si la relación va al revés que la forma obligatoria, `optbinning`
+  fusiona todos los tramos. El WoE es constante y su coeficiente no se puede estimar.
+- **Regla:** no entra en el logit de ese fold. Equivale a un coeficiente 0: el Gini de ese fold es el del modelo sin ella
+  y no cuenta como signo incorrecto. Es lo que habría pasado en producción en esa fecha.
+- **No es un regalo:** no mejorar en ese fold ya baja su Gini medio.
+- El número de folds constantes se publica. **Coste:** puede entrar una variable apoyada solo en los folds tardíos.
+
+### 62. Una variable no significativa es un hallazgo, no un motivo para quitarla
+**Descartado:** quitar la de mayor p-valor y reajustar; parar con error.
+- El modelo final publica el error estándar agrupado por préstamo, z, p-valor e intervalo al 95 %. Si p > 0,05, el
+  informe lo señala y la variable se queda.
+- **Por qué:** quitarla metería por detrás el criterio de p-valores que descartó la decisión 44 y cambiaría el modelo que
+  eligió la validación cruzada.
+- **Los p-valores posteriores a una selección son optimistas:** se calculan como si las variables se hubieran elegido
+  antes de ver los datos. Sirven para describir la precisión del coeficiente, no como prueba estricta.
+- **Coste:** un validador preguntará por esa variable; el hallazgo y el recorrido del forward son la respuesta.
+
+### 63. El Missing sin los mínimos se fusiona con su tramo, también en el modelo
+**Descartado:** que solo tome prestado el WoE (lo que hacía la decisión 55); fusionar solo en los ficheros publicados;
+ocultar los tramos afectados en la scorecard publicada. Modifica la decisión 55 y el detalle 17.
+- **Problema:** el Missing con pocos eventos compartía WoE con otro tramo, pero se publicaba aparte. Esa fila de menos de
+  10 préstamos obligaba a ocultar también otro tramo entero para que no se pudiera despejar (`loan_purpose` C,
+  `channel_group` tpo, `num_borrowers_group` 2+), con su WoE y sus puntos. La scorecard publicada quedaba incompleta.
+- **Regla (propuesta del usuario):** se fusiona con el tramo cuyo WoE usaba. Comparten WoE y puntos, así que la tabla
+  sigue siendo fiel al modelo, y la celda pequeña desaparece. La etiqueta lo dice: `retail, incluye Missing`.
+- **Por qué hay que fusionar también en el modelo.** Si el WoE se calculara sin el Missing y se publicara junto a los
+  recuentos fusionados, la celda se podría despejar: basta buscar qué recuentos sin nulos dan ese WoE. Con cifras
+  inventadas (6 nulos y 0 defaults en un tramo de 1,7 millones de filas), un WoE con 6 decimales deja una única
+  solución, 6 y 0. Calculado con los recuentos conjuntos, el WoE no dice nada que no esté ya en ellos.
+- **Es la misma regla que las categóricas** (decisión 55), que ya recalculaban el WoE del grupo fusionado.
+- **Detalles:** el tramo se elige como antes (WoE más cercano, con +0,5). Los cortes, la comparación con `optbinning` y la
+  forma obligatoria se comprueban antes de fusionar; si la fusión rompiera la forma, se anota como hallazgo.
+- **La supresión sigue detrás:** si después de fusionar queda una celda de menos de 10 préstamos, se aplica `mask_row`.
+- **Dos ficheros por scorecard:** `reports/pd_model/scorecard_{segment}.json` (publicado, con la supresión que haga falta)
+  y `models/scorecard_{segment}.json` (completo, fuera del repositorio), que leerá `pd.score`.
+- **Efecto:** cambios muy pequeños en WoE, IV y PSI al volver a ejecutar.
+- **Limitación: el historial de git.** El commit `e75e6ea` contiene los CSV anteriores a la fusión. Restando sus recuentos
+  de los nuevos se despejarían cinco celdas: el Missing de `num_units_group` y de `num_borrowers_group` en los dos
+  segmentos y el de `channel_group` en `current`. **El repositorio es privado, así que hoy no están expuestas: el riesgo
+  existiría solo si se hiciera público con el historial actual.** Son recuentos de "dato no informado", sin
+  identificadores ni atributos del préstamo. Antes de publicarlo hay que decidir entre mantener el historial, con esta
+  limitación documentada, o publicarlo con el historial aplastado (SPEC_fase2 §11.11).
 
 ## Detalles fijados al redactar
 
@@ -562,8 +656,8 @@ Fijados al implementar §2 (2026-12-21):
 Fijados al implementar §3-§4 (2026-12-21 y 2026-12-22):
 
 16. **Suelo del PSI:** proporción mínima de 0,0001 en cada tramo, para que un tramo vacío en un año no dé ln(0).
-17. **Missing pequeño:** el tramo prestado se elige con +0,5 en sus recuentos; el WoE que se aplica es el del tramo
-    regular elegido, no el suavizado (decisión 55).
+17. **Missing pequeño:** el tramo con el que se fusiona se elige con +0,5 en sus recuentos; el WoE que se aplica es el
+    de los recuentos conjuntos, sin suavizar (decisiones 55 y 63).
 18. **Lo no visto al ajustar** (una categoría nueva, o un nulo si en el ajuste no había) recibe WoE 0: neutro, sin
     imputar.
 19. **Salidas de `dev`** en `reports/pd_model/dev/`, fuera del repositorio (`.gitignore`): los resultados se publican
@@ -580,3 +674,14 @@ Fijados al implementar §3-§4 (2026-12-21 y 2026-12-22):
 24. **F3, recorrido voraz:** obligatorias en el orden de configs/ y después por IV descendente (el nombre desempata);
     para cada variable se publica la mayor |ρ| con las aceptadas antes que ella y cuál es.
 25. **Spearman** como Pearson de los rangos medios (los WoE tienen muchos empates).
+
+Fijados al implementar §4.5 y §5.1 (2026-12-22):
+
+26. **`--mode {dev,full}`** en `pd.train` sustituye a `sampling.mode` en esa ejecución (pedido por el usuario), para no
+    editar el YAML, que se queda en `full`.
+27. **Gini de un fold:** el score se redondea a 10 decimales antes de ordenar. Dos filas con los mismos WoE deben empatar,
+    y el ruido de coma flotante rompería el empate.
+28. **Descartes con Gini:** una candidata descartada por signo o VIF se evalúa igualmente en los folds, para saber qué
+    cuesta la regla. Con VIF infinito no se puede ajustar y queda en blanco.
+29. **Empates** en el Gini medio: decide el orden alfabético.
+30. **Puntos sin redondear** en los JSON: así suman exactamente el score (K05). El resumen los muestra redondeados.

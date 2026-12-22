@@ -2,7 +2,7 @@
 
 Mismo patrón que `data/config.py`: todo se valida al arrancar y se rechazan las claves desconocidas, que suelen ser
 erratas. De momento existen los bloques que lee el código ya escrito (`inputs`, `external`, `features`, `sampling`,
-`periods`, `binning` y `selection`); los demás se añaden junto con el código que los use.
+`periods`, `binning`, `selection`, `scorecard_points` y `master_scale_upper_pd`); los demás se añaden junto con el código que los use.
 """
 
 import itertools
@@ -167,15 +167,27 @@ class BinningConfig:
 
 @dataclass(frozen=True, slots=True)
 class SelectionConfig:
-    """Bloque `selection` (§4.4). De momento, solo los filtros previos al forward."""
+    """Bloque `selection`: filtros previos (§4.4) y forward (§4.5)."""
 
     min_iv: float
     max_psi: float
     max_abs_corr: float
     max_vif: float
     forced_variables: tuple[str, ...]
+    min_gini_gain_pp: float  # parada del forward, en puntos de Gini
+    max_variables: int  # contando las obligatorias
     # Exentas de F2, con el motivo (decisión 59): su PSI es de composición de la cartera, no de definición.
     psi_exempt: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class PointsConfig:
+    """Bloque `scorecard_points` (§5.1): `base_points` puntos a odds `base_odds`:1 (buenos:malos), y `pdo` puntos más
+    cada vez que los odds se doblan."""
+
+    base_points: float
+    base_odds: float
+    pdo: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,6 +201,8 @@ class Phase2Config:
     periods: PeriodsConfig
     binning: BinningConfig
     selection: SelectionConfig
+    scorecard_points: PointsConfig
+    master_scale: tuple[float, ...]  # límite superior de PD de cada grado (§6.2)
 
 
 def load_phase2_config(path: Path) -> Phase2Config:
@@ -211,6 +225,8 @@ def load_phase2_config(path: Path) -> Phase2Config:
             "periods",
             "binning",
             "selection",
+            "scorecard_points",
+            "master_scale_upper_pd",
         },
     )
     inputs = _section(
@@ -233,6 +249,8 @@ def load_phase2_config(path: Path) -> Phase2Config:
         periods=_periods(root["periods"], phase1.target.representative_from),
         binning=binning,
         selection=_selection(root["selection"], binning),
+        scorecard_points=_scorecard_points(root["scorecard_points"]),
+        master_scale=_master_scale(root["master_scale_upper_pd"]),
     )
 
 
@@ -575,12 +593,19 @@ def _selection(value: Any, binning: BinningConfig) -> SelectionConfig:
             "max_vif",
             "forced_variables",
             "psi_exempt",
+            "min_gini_gain_pp",
+            "max_variables",
         },
     )
     forced = _names(block["forced_variables"], "selection.forced_variables")
     if missing := [v for v in forced if v not in binning.candidates]:
         raise ConfigError(
             f"selection.forced_variables: {missing} no están entre las candidatas de binning"
+        )
+    max_variables = _integer(block["max_variables"], "selection.max_variables")
+    if max_variables < max(1, len(forced)):
+        raise ConfigError(
+            f"selection.max_variables debe ser al menos {max(1, len(forced))}: cuenta también las obligatorias"
         )
     exempt = block["psi_exempt"]
     if not isinstance(exempt, dict):
@@ -604,5 +629,31 @@ def _selection(value: Any, binning: BinningConfig) -> SelectionConfig:
         ),
         max_vif=_number(block["max_vif"], "selection.max_vif", 1, 1000, open_low=True),
         forced_variables=forced,
+        min_gini_gain_pp=_number(
+            block["min_gini_gain_pp"], "selection.min_gini_gain_pp", 0, 100
+        ),
+        max_variables=max_variables,
         psi_exempt={str(k): str(v).strip() for k, v in exempt.items()},
     )
+
+
+def _scorecard_points(value: Any) -> PointsConfig:
+    keys = ("base_points", "base_odds", "pdo")
+    block = _section(value, "scorecard_points", set(keys))
+    return PointsConfig(
+        **{
+            k: _number(block[k], f"scorecard_points.{k}", 0, 1e6, open_low=True)
+            for k in keys
+        }
+    )
+
+
+def _master_scale(value: Any) -> tuple[float, ...]:
+    """Límites superiores de PD de los grados: crecientes, mayores que 0 y el último, 1 (cubren cualquier PD)."""
+    name = "master_scale_upper_pd"
+    if not isinstance(value, list) or not value:
+        raise ConfigError(f"{name} debe ser una lista de límites de PD no vacía")
+    limits = tuple(_number(v, name, 0, 1, open_low=True) for v in value)
+    if any(b <= a for a, b in itertools.pairwise(limits)) or limits[-1] != 1:
+        raise ConfigError(f"{name} debe ser estrictamente creciente y terminar en 1")
+    return limits

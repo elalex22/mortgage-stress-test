@@ -63,7 +63,7 @@ que rompe la tendencia (como el LTV 91-95 %, que es una paradoja de Simpson, dec
 
 ## Paso 3: nulos y valores especiales
 
-- Los **nulos** van a un tramo propio (`Missing`), fuera de la optimización y de la restricción de forma: su WoE se
+- En la librería, los **nulos** van a un tramo propio (`Missing`), fuera de la optimización y de la restricción de forma: su WoE se
   calcula con sus propios recuentos.
 - Los **valores especiales** (`special_codes`) también tienen tramo propio.
 - En la Fase 2, el DTI de las Relief Refinance **no** se trata como valor especial: esas filas se quitan antes de
@@ -75,8 +75,8 @@ spec: un WoE alto es un tramo seguro. B05 lo comprueba con un caso a mano y con 
 **Cuidado con `transform`.** En la 1.1.0, `transform(x, metric="indices")` asigna los nulos al primer tramo, no al
 `Missing`. Por eso el código del proyecto no usa `transform`: asigna los tramos con los cortes (`splits`, tramos
 `[a, b)`) y calcula los recuentos, el WoE y el IV por su cuenta, y después los compara con la tabla de la librería.
-Además aplica reglas que la librería no conoce: el Missing con pocos eventos usa el WoE del tramo más parecido, y
-las binarias y las categóricas no se optimizan con la librería (decisión 55).
+Además aplica reglas que la librería no conoce: el Missing con pocos eventos se fusiona con el tramo de WoE más
+parecido (decisión 63), y las binarias y las categóricas no se optimizan con la librería (decisión 55).
 
 ## Variables categóricas
 
