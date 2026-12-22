@@ -1,4 +1,5 @@
-"""Métricas, bootstrap, muestras y veredicto (docs/SPEC_fase2.md §7 y §11.8; decisiones 50 y 64-66). Datos sintéticos."""
+"""Métricas, bootstrap, muestras, veredicto y comparación con el retador (docs/SPEC_fase2.md §7, §11.7b y §11.8; decisiones
+50 y 64-72). Datos sintéticos."""
 
 import csv
 import json
@@ -8,11 +9,12 @@ from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
+import duckdb
 import numpy as np
 import polars as pl
 import pytest
 import yaml
-from fixtures.pd_train import train_config
+from fixtures.pd_challenger import CHALLENGER_BLOCK, challenger_config
 from fixtures.pd_validate import validation_table, write_variant
 from scipy.stats import beta
 
@@ -35,20 +37,37 @@ from mortgage_stress_test.pd.sampling import hash_bucket
 from mortgage_stress_test.pd.scorecard import read_scorecard
 from mortgage_stress_test.pd.selection import gini as gini_by_rows
 from mortgage_stress_test.pd.train import train
-from mortgage_stress_test.pd.validate import main, validate
+from mortgage_stress_test.pd.train_challenger import train_challenger
+from mortgage_stress_test.pd.validate import load_models, main, validate
 from mortgage_stress_test.pd.validation import (
+    ABOVE,
+    BETWEEN,
+    SAME,
+    WORSE,
+    Difference,
     Group,
     Metric,
+    NullRows,
+    compare,
+    compute_metrics,
+    conclusion,
+    evaluate,
     grade_light,
     mask_groups,
+    reading,
     verdict,
 )
-from mortgage_stress_test.pd.validation_report import markdown, verdict_table
+from mortgage_stress_test.pd.validation_report import (
+    comparison_table,
+    gap_findings,
+    markdown,
+    verdict_table,
+)
 
 REPO = Path(__file__).parents[1]
 CONFIG = load_phase2_config(REPO / "configs" / "phase2.yaml")
 # Entrenar y validar tarda unos segundos: los tests que lo usan van marcados como `slow` (conftest.py).
-SLOW_FIXTURES = {"root", "full", "dev", "tables"}
+SLOW_FIXTURES = {"root", "full", "dev", "tables", "rivals"}
 
 # --- Métricas (V01-V06) ---------------------------------------------------------------------------------------------
 
@@ -323,19 +342,21 @@ def tables():
 
 @pytest.fixture(scope="module")
 def root(tables, tmp_path_factory):
-    """Tablas de variables y scorecards de los dos modos, como las deja `pd.train`."""
+    """Tablas de variables, scorecards y retadores de los dos modos, como los dejan los comandos de entrenamiento."""
     root = tmp_path_factory.mktemp("validate")
     for variant, table in tables.items():
         write_variant(root / "processed", table, variant)
     for mode in ("full", "dev"):
-        config = train_config(CONFIG, mode=mode)
-        train(config, root / "processed", root / "reports", root / "models")
+        config = challenger_config(CONFIG, mode=mode)
+        paths = (root / "processed", root / "reports", root / "models")
+        train(config, *paths)
+        train_challenger(config, *paths)
     return root
 
 
 def small(mode="full", **changes):
     """Configuración del test: pocas réplicas, que no cambian lo que se comprueba."""
-    config = train_config(CONFIG, mode=mode)
+    config = challenger_config(CONFIG, mode=mode)
     block = replace(config.validation, bootstrap_replicates=60, **changes)
     return replace(config, validation=block)
 
@@ -376,6 +397,7 @@ def new_files(out, root, sub=""):
 DEV_FILES = {
     "metrics.csv", "calibration_by_year.csv", "calibration_by_grade.csv", "calibration_by_age.csv",
     "validation_report.md", "gini_by_year.png", "calibration_by_year.png", "woe_current.png", "woe_delinquent.png",
+    "model_comparison.csv", "challenger_gap.png",
 }  # fmt: skip
 FULL_FILES = DEV_FILES | {
     "verdict.csv", "csi.csv", "overlay.csv", "strict_vs_main.csv", "calibration_by_grade.png",
@@ -396,7 +418,18 @@ def test_samples_and_metrics(full, tables):
         "train", *(f"cv_{y}" for y in range(2005, 2019)), "test_in_time", "oot_moratorium", "oot_normal",
         *(f"oot_{y}" for y in range(2019, 2026)),
     ]  # fmt: skip
-    assert {r["model"] for r in rows} == {"scorecard"}
+    # Primero la scorecard; cada retador, en las mismas muestras y con los mismos recuentos.
+    models = list(dict.fromkeys(r["model"] for r in rows))
+    assert models == ["scorecard", "lgbm_a", "lgbm_b", "lgbm_c"]
+    counts = {m: {} for m in models}
+    for r in rows:
+        key = (r["sample"], r["segment"])
+        counts[r["model"]][key] = (r["rows"], r["loans"], r["defaults"])
+    assert counts["lgbm_a"] == counts["lgbm_b"] == counts["scorecard"]
+    assert {s for _, s in counts["lgbm_c"]} == {
+        "current"
+    }  # sin total: solo cubre un segmento
+    assert counts["lgbm_c"].items() <= counts["scorecard"].items()
     # El OOT se evalúa con todos los préstamos; la separación de 2019 no aparece.
     oot = tables["main"].filter(pl.col("snapshot_date") >= date(2021, 6, 1))
     total = report.metrics["oot_normal", "total"]
@@ -504,7 +537,8 @@ def test_v07_v10_a_rejected_model_is_published_and_returns_0(root, tmp_path, cap
     text = (out / "validation_report.md").read_text(encoding="utf-8")
     assert re.search(r"RECHAZADO \(.*A3\)", text)
     for row in rows_of(out / "metrics.csv"):
-        if (row["sample"], row["segment"]) == ("oot_normal", "current"):
+        key = (row["model"], row["sample"], row["segment"])
+        if key == ("scorecard", "oot_normal", "current"):
             value, low, high = (
                 100 * float(row[c]) for c in ("gini", "gini_ci_low", "gini_ci_high")
             )
@@ -556,6 +590,221 @@ def test_r03_r04_no_ids_and_identical_runs(full, root, tables, tmp_path):
     report.summary().encode("cp1252")  # consola de Windows
 
 
+# --- Comparación con el retador (§7.6; L10-L14 y V11) ----------------------------------------------------------------
+
+
+def toy(score, y, loan, segment="current"):
+    """Filas ya puntuadas de dos muestras: la primera mitad, train; la segunda, OOT normal."""
+    n = len(y)
+    return [
+        pl.DataFrame(
+            {"loan": loan[part], "y": y[part], "score": np.round(score[part], 3)}
+        )
+        .with_columns(
+            sample=pl.lit(name, pl.Categorical),
+            segment=pl.lit(segment, pl.Enum(["current", "delinquent", "total"])),
+            year=pl.lit(year, pl.Int32),
+            grade=pl.lit(1, pl.Int32),
+            pd=1 / (1 + (-pl.col("score")).exp()),
+        )
+        .select("loan", "y", "sample", "segment", "year", "score", "grade", "pd")
+        for part, name, year in (
+            (slice(0, n // 2), "train", 2010),
+            (slice(n // 2, n), "oot_normal", 2023),
+        )
+    ]
+
+
+@pytest.fixture(scope="module")
+def rivals():
+    """Cuatro modelos con el mismo riesgo de fondo y distinto ruido, en las mismas filas."""
+    rng = np.random.default_rng(7)
+    n, n_loans = 16_000, 4_000
+    loan = np.tile(np.repeat(np.arange(n_loans), 2), 2)
+    risk = rng.normal(size=n)
+    y = (rng.random(n) < 1 / (1 + np.exp(3 - 1.5 * risk))).astype(int)
+    shared = rng.normal(size=n)
+    levels = {"scorecard": 1.0, "lgbm_a": 0.9, "lgbm_b": 0.5, "lgbm_c": 0.7}
+    metrics, draws = {}, {}
+    for name, noise in levels.items():
+        frames = toy(risk + noise * shared, y, loan)
+        found = compute_metrics(frames, n_loans, small(), ("current",))
+        metrics[name], draws[name] = found
+    return metrics, draws
+
+
+def test_l10_a_model_against_itself_is_exactly_zero(rivals):
+    metrics, draws = rivals
+    same = dict.fromkeys(metrics, metrics["scorecard"])
+    result = compare(same, dict.fromkeys(draws, draws["scorecard"]))
+    assert result and all((d.diff_pp, d.ci) == (0, (0, 0, 0)) for d in result)
+
+
+def test_l11_paired_error_is_smaller_and_the_parts_add_up(rivals):
+    metrics, draws = rivals
+    key = ("oot_normal", "current")
+    found = {
+        d.contrast: d
+        for d in compare(metrics, draws)
+        if (d.sample, d.segment) == key
+    }  # fmt: skip
+    assert set(found) == {"A-S", "B-S", "B-A", "C-S", "C-A", "B-C"}
+    parts = sum(found[c].diff_pp for c in ("A-S", "C-A", "B-C"))
+    assert parts == pytest.approx(found["B-S"].diff_pp, abs=1e-9)
+    # También en cada réplica: todos los modelos ven la misma extracción de préstamos.
+    s, a, b, c = (draws[m][key] for m in ("scorecard", "lgbm_a", "lgbm_b", "lgbm_c"))
+    np.testing.assert_allclose((a - s) + (c - a) + (b - c), b - s, atol=1e-12)
+    errors = [metrics[m][key].gini_ci[0] for m in ("lgbm_a", "scorecard")]
+    unpaired = 100 * np.hypot(*errors)
+    assert 0 < found["A-S"].ci[0] < unpaired / 3
+
+
+def difference(diff, low, high, contrast="B-S"):
+    return Difference("oot_normal", "current", contrast, diff, (0.5, low, high))
+
+
+@pytest.mark.parametrize(
+    ("diff", "low", "high", "expected"),
+    [
+        (1.0, -0.2, 2.2, SAME),
+        (0.5, 0.0, 1.0, SAME),  # el borde contiene el 0
+        (6.0, -0.1, 12.0, SAME),  # el 0 se mira antes que los 5 puntos
+        (-2.0, -3.0, -1.0, WORSE),
+        (5.0, 4.0, 6.0, BETWEEN),  # exactamente 5 no lo supera
+        ((0.65 - 0.60) * 100, 4.0, 6.0, BETWEEN),  # 5,000000000000004
+        (5.1, 4.0, 6.2, ABOVE),  # vale el puntual, aunque el intervalo baje de 5
+        (2.0, 1.0, 3.0, BETWEEN),
+        (None, None, None, None),
+        (2.0, None, None, None),
+    ],
+)
+def test_l12_readings_and_their_edges(diff, low, high, expected):
+    assert reading(difference(diff, low, high), 5) == expected
+
+
+@pytest.mark.parametrize(
+    ("a", "b", "title"),
+    [
+        (SAME, SAME, "información"),
+        (SAME, ABOVE, "proceso de tramos y selección"),
+        (ABOVE, ABOVE, "forma"),
+        (ABOVE, SAME, "forma, según A"),
+        (ABOVE, WORSE, "forma, según A"),
+        (SAME, BETWEEN, "Mixto"),
+        (BETWEEN, ABOVE, "Mixto"),
+        (WORSE, WORSE, "Mixto"),
+        (WORSE, ABOVE, "Mixto"),
+        (ABOVE, BETWEEN, "Mixto"),
+    ],
+)
+def test_l12_combined_conclusion(a, b, title):
+    found = conclusion(a, b, False, False)
+    assert found.title.endswith(title) and not found.reserve
+
+
+def test_l12_the_reserve_follows_the_tie_it_rests_on():
+    assert conclusion(SAME, SAME, True, False).reserve
+    assert conclusion(SAME, SAME, False, True).reserve
+    assert conclusion(SAME, ABOVE, True, False).reserve
+    assert not conclusion(SAME, ABOVE, False, True).reserve  # B no empata
+    assert not conclusion(ABOVE, SAME, True, True).reserve  # se apoya en A, que gana
+
+
+def test_l13_rounding_the_score_does_not_change_the_gini():
+    rng = np.random.default_rng(3)
+    score = rng.normal(-5, 1.2, 200_000)
+    y = (rng.random(200_000) < 1 / (1 + np.exp(-score))).astype(int)
+    exact, rounded = (gini(*grouped(s, y)) for s in (score, np.round(score, 3)))
+    assert abs(exact - rounded) < 1e-4  # 0,01 puntos
+
+
+def test_l14_the_scorecard_does_not_change_with_the_challenger(full, root):
+    report, _ = full
+    config = small()
+    cards, _ = load_models(config, root / "reports", root / "models")
+    features = root / "processed" / "features"
+    sources = [
+        f"read_parquet('{(features / f'variant={v}' / 'data.parquet').as_posix()}')"
+        for v in ("main", "strict")
+    ]
+    with duckdb.connect() as connection:
+        alone = evaluate(connection, config, cards, *sources, lambda message: None)
+    together = report.results
+    assert alone.metrics == together.metrics and alone.checks == together.checks
+    assert (alone.grades, alone.csi) == (together.grades, together.csi)
+    assert alone.overlay == together.overlay
+    assert alone.challengers == {} and alone.comparison == []
+
+
+def with_decisive(results, a, b):
+    """Los resultados de `full`, con otras diferencias donde se lee la comparación."""
+    kept = [
+        d
+        for d in results.comparison
+        if (d.sample, d.segment) != ("oot_normal", "current")
+        or d.contrast not in ("A-S", "B-S")
+    ]
+    return replace(results, comparison=[*kept, a, b])
+
+
+def test_v11_a_challenger_6_points_better_is_a_finding_not_a_verdict(full):
+    report, _ = full
+
+    def decisive_findings(results):
+        found = gap_findings(results, small())
+        return [f for f in found if "al corriente" in f and "OOT normal" in f]
+
+    a = difference(0.3, -0.5, 1.1, "A-S")
+    results = with_decisive(report.results, a, difference(6.0, 5.0, 7.0))
+    findings = decisive_findings(results)
+    assert len(findings) == 1 and "LGBM-B" in findings[0] and "6.0" in findings[0]
+    assert results.checks == report.checks
+    text = markdown(results, small(), {"current": (), "delinquent": ()})
+    assert "Límite en el proceso de tramos y selección" in text
+    exact = with_decisive(report.results, a, difference(5.0, 4.0, 6.0))
+    assert decisive_findings(exact) == []
+
+
+def test_the_reading_is_only_given_where_it_decides(full, dev):
+    report, out = full
+    rows = rows_of(out / "model_comparison.csv")
+    read = {(r["sample"], r["segment"], r["contrast"]) for r in rows if r["reading"]}
+    assert read == {
+        ("oot_normal", "current", "A-S"),
+        ("oot_normal", "current", "B-S"),
+    }
+    text = (out / "validation_report.md").read_text(encoding="utf-8")
+    for phrase in ("**Conclusión:", "Ganar no es aprobar", "Esperado y observado"):
+        assert phrase.rstrip(":") in text
+    assert "Reparto de B − S" in text and "Retador, B-S" in report.summary()
+    _, dev_out = dev
+    assert not any(r["reading"] for r in rows_of(dev_out / "model_comparison.csv"))
+    text = (dev_out / "validation_report.md").read_text(encoding="utf-8")
+    assert "Sin lectura (modo dev)" in text and "Conclusión" not in text
+
+
+def test_hidden_samples_hide_their_difference(full):
+    """Con los recuentos ocultos no se publica el Gini; la diferencia tampoco."""
+    report, _ = full
+    key = ("oot_normal", "current")
+    tiny = replace(report.metrics[key], default_loans=5, defaults=9)
+    changed = replace(report.results, metrics={**report.metrics, key: tiny})
+    own = [r for r in comparison_table(changed, small()).rows if r[:2] == key]
+    assert own and all(set(r[3:]) == {None} for r in own)
+
+
+def test_nulls_the_challenger_cannot_treat_are_published_masked(full):
+    report, _ = full
+    rows = [
+        NullRows("lgbm_b", "current", "oot_normal", "sato", 7, 3, 1_000),
+        NullRows("lgbm_a", "current", "test_in_time", "orig_ltv", 50, 20, 1_000),
+    ]
+    results = replace(report.results, null_rows=rows)
+    text = markdown(results, small(), {"current": (), "delinquent": ()})
+    assert "<10 filas con `sato` nula" in text
+    assert "50 filas (5.00 %) con `orig_ltv` nula" in text
+
+
 # --- Línea de comandos ----------------------------------------------------------------------------------------------
 
 
@@ -573,6 +822,15 @@ def yaml_config(tmp_path, **validation):
     content["inputs"]["phase1_config"] = str(REPO / "configs" / "phase1.yaml")
     content["validation"]["bootstrap"]["replicates"] = 100
     content["validation"].update(validation)
+    # Las candidatas y la rejilla con las que se entrenó `root`: si no, el retador no sería el de esta configuración.
+    binning = challenger_config(CONFIG).binning
+    content["binning"].update(
+        trends=dict(binning.trends),
+        categorical=list(binning.categorical),
+        binary=list(binning.binary),
+    )
+    content["selection"]["psi_exempt"] = {}
+    content["challenger"] = CHALLENGER_BLOCK
     path = tmp_path / "phase2.yaml"
     path.write_text(yaml.safe_dump(content), encoding="utf-8")
     return path
@@ -589,6 +847,25 @@ def test_v17_only_the_published_model_opens_the_test(root, tmp_path, capsys):
     assert code == 2
     assert "scorecard_current.json" in capsys.readouterr().err
     assert not new_files(tmp_path / "reports", root)
+
+
+@pytest.mark.parametrize(
+    "name", ["challenger_a_current.txt", "challenger_b_delinquent_isotonic.json"]
+)
+def test_v17_l15_only_the_published_challenger_opens_the_test(
+    root, tmp_path, capsys, name
+):
+    shutil.copytree(root / "reports", tmp_path / "reports")
+    shutil.copytree(root / "models", tmp_path / "models")
+    path = tmp_path / "models" / name
+    path.write_bytes(path.read_bytes() + b" ")
+    arguments = argv(root, tmp_path, yaml_config(tmp_path), models=tmp_path / "models")
+    assert main(arguments) == 2
+    assert name in capsys.readouterr().err
+    assert not new_files(tmp_path / "reports", root)
+    (tmp_path / "reports" / "challenger_models.json").unlink()
+    assert main(arguments) == 2
+    assert "pd.train_challenger" in capsys.readouterr().err
 
 
 def test_a_dev_model_does_not_open_the_test(root, tmp_path):

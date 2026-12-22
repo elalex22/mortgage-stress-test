@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from fixtures.pd_challenger import CHALLENGER_BLOCK
 from fixtures.pd_train import (
     features_table,
     train_config,
@@ -255,6 +256,9 @@ def write_config(tmp_path: Path, mode: str) -> Path:
         binary=list(small.binary),
     )
     content["selection"]["psi_exempt"] = {}
+    content["challenger"] = (
+        CHALLENGER_BLOCK  # su historial debe estar entre las candidatas
+    )
     path = tmp_path / "phase2.yaml"
     path.write_text(yaml.safe_dump(content), encoding="utf-8")
     return path

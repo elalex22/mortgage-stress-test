@@ -1,7 +1,4 @@
-"""Configuración de la Fase 2 (docs/SPEC_fase2.md §10 y §11.1).
-
-Existen todos los bloques salvo `challenger`, que llegará con el código que lo lea.
-"""
+"""Configuración de la Fase 2 (docs/SPEC_fase2.md §10 y §11.1)."""
 
 from pathlib import Path
 
@@ -365,5 +362,60 @@ def test_real_validation_block():
 )
 def test_c09_validation_block_is_checked(tmp_path, change, key):
     path = write(tmp_path, lambda c: c["validation"].update(change))
+    with pytest.raises(ConfigError, match=key):
+        load_phase2_config(path)
+
+
+# --- Retador (§5.2; decisiones 69, 71 y 72) -------------------------------------------------------------------------
+
+
+def test_real_challenger_block():
+    """La rejilla prerregistrada: no se amplía después de ver el resultado (decisión 69)."""
+    c = load_phase2_config(REAL).challenger
+    assert c.trees == (50, 100, 200, 400, 800, 1600)
+    assert (c.grid["current"].num_leaves, c.grid["current"].min_data_in_leaf) == (
+        (7, 31),
+        (1000, 5000),
+    )
+    assert (c.grid["delinquent"].num_leaves, c.grid["delinquent"].min_data_in_leaf) == (
+        (4, 15),
+        (100, 500),
+    )
+    assert (c.seed, c.num_threads, c.learning_rate) == (42, 6, 0.05)
+    assert c.history_variables == ("max_delinquency_12m", "months_delinquent_12m")
+    assert (c.shap.rows, c.shap.interaction_rows, c.shap.top_pairs) == (20000, 2000, 10)
+
+
+@pytest.mark.parametrize(
+    ("change", "key"),
+    [
+        ({"early_stopping_rounds": 50}, "early_stopping_rounds"),
+        ({"trees": [100, 50]}, "challenger.trees"),
+        ({"trees": [50, 50]}, "challenger.trees"),
+        ({"trees": [50]}, "challenger.trees"),  # sin valor contiguo no hay ganancia
+        ({"trees": []}, "challenger.trees"),
+        ({"learning_rate": 0}, "learning_rate"),
+        ({"num_threads": 0}, "num_threads"),
+        ({"seed": -1}, "seed"),
+        ({"history_variables": ["orig_upb"]}, "history_variables"),
+        ({"history_variables": []}, "history_variables"),
+        ({"shap": {"rows": 10, "interaction_rows": 20, "top_pairs": 3}}, "interaction_rows"),
+        (
+            {"grid": {"current": {"num_leaves": [7, 31], "min_data_in_leaf": [10, 20]}}},
+            "delinquent",
+        ),
+        (
+            {
+                "grid": {
+                    s: {"num_leaves": [1, 7], "min_data_in_leaf": [10, 20]}
+                    for s in ("current", "delinquent")
+                }
+            },
+            "num_leaves",
+        ),
+    ],
+)  # fmt: skip
+def test_challenger_block_is_checked(tmp_path, change, key):
+    path = write(tmp_path, lambda c: c["challenger"].update(change))
     with pytest.raises(ConfigError, match=key):
         load_phase2_config(path)

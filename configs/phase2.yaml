@@ -110,6 +110,18 @@ scorecard_points: {base_points: 600, base_odds: 50, pdo: 20}
 # Los intervalos son (límite anterior, límite].
 master_scale_upper_pd: [0.0005, 0.001, 0.002, 0.004, 0.008, 0.016, 0.032, 0.064, 0.128, 0.256, 0.512, 1.0]
 
+# Retador LightGBM (§5.2; decisiones 68, 69, 71 y 72). Prerregistrado: la rejilla NO se amplía tras ver el resultado.
+challenger:
+  seed: 42
+  num_threads: 6                         # núcleos físicos, no hilos
+  learning_rate: 0.05
+  trees: [50, 100, 200, 400, 800, 1600]  # se ajusta el máximo una vez y se evalúan los prefijos
+  grid:
+    current: {num_leaves: [7, 31], min_data_in_leaf: [1000, 5000]}
+    delinquent: {num_leaves: [4, 15], min_data_in_leaf: [100, 500]}
+  history_variables: [max_delinquency_12m, months_delinquent_12m]  # LGBM-C = LGBM-B menos estas
+  shap: {rows: 20000, interaction_rows: 2000, top_pairs: 10}       # submuestra fija del train
+
 # Validación (§7; decisiones 50 y 64-66). Verde hasta `green`, ámbar hasta `amber` y rojo por encima.
 # min_gini_current se fijó antes de ver resultados: no se baja (decisión 64).
 validation:

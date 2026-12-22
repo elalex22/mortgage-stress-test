@@ -38,12 +38,15 @@ KEY = "loan_id, snapshot_date"
 
 
 def published_metrics(path: Path) -> dict[str, dict[str, str]]:
-    """Filas de `metrics.csv` del segmento en mora, por muestra."""
+    """Filas de `metrics.csv` de la scorecard en el segmento en mora, por muestra. El fichero tiene también las del
+    retador, con su propio PSI."""
     if not path.exists():
         return {}
     with path.open(encoding="utf-8", newline="") as f:
         return {
-            r["sample"]: r for r in csv.DictReader(f) if r["segment"] == "delinquent"
+            r["sample"]: r
+            for r in csv.DictReader(f)
+            if (r["model"], r["segment"]) == ("scorecard", "delinquent")
         }
 
 
@@ -123,13 +126,14 @@ def main() -> None:
                 f"AVISO: {year} no coincide con las filas publicadas ({expected.get(year)})"
             )
         of = {g: [f"{g}, {b}" for b in BUCKETS] for g in GROUPS}
-        psi = published.get(f"oot_{year}", {}).get("psi") or "-"
+        psi = published.get(f"oot_{year}", {}).get("psi")
+        psi = f"{float(psi):.3f}" if psi else "-"
         values = [
             *(share(shown, of[g], names) for g in GROUPS),
             *(share(shown, of[g][1:], of[g]) for g in GROUPS),
             share(shown, [of[g][1] for g in GROUPS], names),
         ]
-        psi_text = psi[:5] + (" (a)" if year == 2021 and psi != "-" else "")
+        psi_text = psi + (" (a)" if year == 2021 and psi != "-" else "")
         lines.append(
             f"{year:<6}" + "".join(f"{v:>12}" for v in values) + f"{psi_text:>12}"
         )

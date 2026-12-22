@@ -1,8 +1,7 @@
 """Lectura y validación de los parámetros de la Fase 2 (docs/SPEC_fase2.md §10).
 
 Mismo patrón que `data/config.py`: todo se valida al arrancar y se rechazan las claves desconocidas, que suelen ser
-erratas. De momento existen los bloques que lee el código ya escrito; falta `challenger`, que se añadirá junto con el
-código que lo use.
+erratas.
 """
 
 import itertools
@@ -33,6 +32,8 @@ SAMPLING_MODES = ("full", "dev")
 SAMPLE_ROLES = ("train", "calibration", "test")
 # Formas de la tasa de default que admite `binning.trends` (nombres de `monotonic_trend` de optbinning).
 TRENDS = ("ascending", "descending", "peak")
+# Cada segmento tiene su scorecard y sus retadores (decisiones 32 y 68).
+SEGMENTS = ("current", "delinquent")
 # La única excepción a la monotonía (decisión 45): añadir otra exige cambiar esta constante, la spec y la decisión.
 PEAK_VARIABLES = ("loan_age_months",)
 # Con menos réplicas, los percentiles 2,5 y 97,5 del bootstrap se apoyarían en una o dos.
@@ -215,6 +216,36 @@ class ValidationConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class GridConfig:
+    """Rejilla de un segmento, de menor a mayor."""
+
+    num_leaves: tuple[int, ...]
+    min_data_in_leaf: tuple[int, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ShapConfig:
+    """Filas de la submuestra del train para la importancia y, dentro de ella, para las interacciones."""
+
+    rows: int
+    interaction_rows: int
+    top_pairs: int
+
+
+@dataclass(frozen=True, slots=True)
+class ChallengerConfig:
+    """Bloque `challenger` (§5.2). `trees` son los números de árboles que se evalúan: se ajusta el mayor una vez."""
+
+    seed: int
+    num_threads: int
+    learning_rate: float
+    trees: tuple[int, ...]
+    grid: dict[str, GridConfig]  # segmento -> rejilla
+    history_variables: tuple[str, ...]  # LGBM-C = LGBM-B menos estas (decisión 71)
+    shap: ShapConfig
+
+
+@dataclass(frozen=True, slots=True)
 class Phase2Config:
     phase1_config: Path
     phase1: Config
@@ -227,6 +258,7 @@ class Phase2Config:
     selection: SelectionConfig
     scorecard_points: PointsConfig
     master_scale: tuple[float, ...]  # límite superior de PD de cada grado (§6.2)
+    challenger: ChallengerConfig
     validation: ValidationConfig
 
 
@@ -252,6 +284,7 @@ def load_phase2_config(path: Path) -> Phase2Config:
             "selection",
             "scorecard_points",
             "master_scale_upper_pd",
+            "challenger",
             "validation",
         },
     )
@@ -277,6 +310,7 @@ def load_phase2_config(path: Path) -> Phase2Config:
         selection=_selection(root["selection"], binning),
         scorecard_points=_scorecard_points(root["scorecard_points"]),
         master_scale=_master_scale(root["master_scale_upper_pd"]),
+        challenger=_challenger(root["challenger"], binning),
         validation=_validation(root["validation"]),
     )
 
@@ -684,6 +718,75 @@ def _master_scale(value: Any) -> tuple[float, ...]:
     if any(b <= a for a, b in itertools.pairwise(limits)) or limits[-1] != 1:
         raise ConfigError(f"{name} debe ser estrictamente creciente y terminar en 1")
     return limits
+
+
+def _grid_values(value: Any, name: str, low: int = 1) -> tuple[int, ...]:
+    """Enteros crecientes, al menos dos: si se elige un borde, hay que poder decir cuánto gana al valor contiguo."""
+    if not isinstance(value, list) or len(value) < 2:
+        raise ConfigError(f"{name} debe ser una lista de al menos dos enteros")
+    numbers = tuple(_integer(v, name) for v in value)
+    if numbers[0] < low or any(a >= b for a, b in itertools.pairwise(numbers)):
+        raise ConfigError(f"{name} debe ser creciente y empezar en {low} o más")
+    return numbers
+
+
+def _challenger(value: Any, binning: BinningConfig) -> ChallengerConfig:
+    name = "challenger"
+    block = _section(
+        value,
+        name,
+        {
+            "seed",
+            "num_threads",
+            "learning_rate",
+            "trees",
+            "grid",
+            "history_variables",
+            "shap",
+        },
+    )
+    seed = _integer(block["seed"], f"{name}.seed")
+    if seed < 0:
+        raise ConfigError(f"{name}.seed no puede ser negativa")
+    threads = _integer(block["num_threads"], f"{name}.num_threads")
+    if threads < 1:
+        raise ConfigError(f"{name}.num_threads debe ser al menos 1")
+    grids = _section(block["grid"], f"{name}.grid", set(SEGMENTS))
+    grid = {}
+    for segment in SEGMENTS:
+        where = f"{name}.grid.{segment}"
+        own = _section(grids[segment], where, {"num_leaves", "min_data_in_leaf"})
+        grid[segment] = GridConfig(
+            num_leaves=_grid_values(own["num_leaves"], f"{where}.num_leaves", low=2),
+            min_data_in_leaf=_grid_values(
+                own["min_data_in_leaf"], f"{where}.min_data_in_leaf"
+            ),
+        )
+    history = _names(block["history_variables"], f"{name}.history_variables")
+    if not history or (unknown := [v for v in history if v not in binning.candidates]):
+        raise ConfigError(
+            f"{name}.history_variables debe tener al menos una variable, y todas candidatas de binning"
+            + (f": {', '.join(unknown)}" if history else "")
+        )
+    shap = _section(
+        block["shap"], f"{name}.shap", {"rows", "interaction_rows", "top_pairs"}
+    )
+    sizes = {k: _integer(shap[k], f"{name}.shap.{k}") for k in shap}
+    if min(sizes.values()) < 1 or sizes["interaction_rows"] > sizes["rows"]:
+        raise ConfigError(
+            f"{name}.shap: todos los valores deben ser positivos e interaction_rows no puede superar rows"
+        )
+    return ChallengerConfig(
+        seed=seed,
+        num_threads=threads,
+        learning_rate=_number(
+            block["learning_rate"], f"{name}.learning_rate", 0, 1, open_low=True
+        ),
+        trees=_grid_values(block["trees"], f"{name}.trees"),
+        grid=grid,
+        history_variables=history,
+        shap=ShapConfig(**sizes),
+    )
 
 
 def _band(value: Any, name: str) -> Band:

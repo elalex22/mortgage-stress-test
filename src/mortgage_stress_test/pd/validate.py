@@ -2,23 +2,25 @@
 
     uv run python -m mortgage_stress_test.pd.validate [--mode {dev,full}] [--config configs/phase2.yaml]
 
-No ajusta ni cambia el modelo: lee las scorecards que dejó `pd.train` en `models/` y mide cómo funcionan. Escribe en
-`reports/pd_model/` (o en su carpeta `dev/`) las métricas, la calibración, el veredicto, las figuras y
-`validation_report.md`.
+No ajusta ni cambia el modelo: lee las scorecards que dejó `pd.train` en `models/` y mide cómo funcionan. Hace lo mismo con
+los retadores LightGBM de `pd.train_challenger` y los compara en las mismas filas (§7.6). El veredicto es solo de la
+scorecard. Escribe en `reports/pd_model/` (o en su carpeta `dev/`) las métricas, la calibración, el veredicto, la
+comparación, las figuras y `validation_report.md`.
 
 **El modo `dev` no abre el test in-time ni el OOT** (decisión 65). Sirve para comprobar el proceso con el train y la CV
 sin gastar la prueba: si se mira su resultado mientras se depura, deja de ser una prueba limpia. `full` exige el modelo
-definitivo: el JSON de `models/` tiene que ser el mismo que el publicado en `reports/pd_model/`.
+definitivo: el JSON de `models/` tiene que ser el mismo que el publicado en `reports/pd_model/`, y los ficheros del retador,
+tener el SHA-256 publicado.
 
 **Códigos de salida:** 0 si publica el informe, con el modelo aceptado O rechazado (un rechazo es un resultado, decisión
-64); 1 si el modelo de un fold no se puede ajustar, y 2 si falta una entrada o el modelo no es el definitivo. En los
+64); 1 si el modelo de un fold no se puede ajustar, y 2 si falta una entrada o algún modelo no es el definitivo. En los
 dos últimos casos no escribe nada.
 """
 
 import argparse
 import json
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
@@ -29,8 +31,10 @@ from mortgage_stress_test.data.config import ConfigError
 from mortgage_stress_test.data.quality import literal
 from mortgage_stress_test.data.quality_report import write_table
 from mortgage_stress_test.data.target import PARQUET_NAME
+from mortgage_stress_test.pd.challenger import ChallengerError, load_challengers
 from mortgage_stress_test.pd.config import (
     SAMPLING_MODES,
+    SEGMENTS,
     Phase2Config,
     load_phase2_config,
 )
@@ -39,6 +43,7 @@ from mortgage_stress_test.pd.sampling import DERIVED_COLUMNS, DERIVED_FROM
 from mortgage_stress_test.pd.scorecard import (
     Scorecard,
     ScorecardError,
+    columns_needed,
     read_scorecard,
 )
 from mortgage_stress_test.pd.selection import SelectionError
@@ -53,11 +58,9 @@ from mortgage_stress_test.pd.train import (
 from mortgage_stress_test.pd.validation import (
     AGE,
     FORBEARANCE,
-    SEGMENTS,
     Check,
     Metric,
     Results,
-    columns_needed,
     evaluate,
 )
 from mortgage_stress_test.pd.validation_report import (
@@ -153,12 +156,13 @@ def _hide_like(complete: dict, public: dict) -> dict:
     return {**complete, "variables": variables}
 
 
-def _source(
+def feature_source(
     connection: duckdb.DuckDBPyConnection,
     processed_dir: Path,
     variant: str,
-    cards: dict[str, Scorecard],
+    columns: Mapping[str, Sequence[str]],
 ) -> str:
+    """`read_parquet` de la tabla de variables, tras comprobar que existe y que tiene las columnas de cada segmento."""
     path = features_partition(processed_dir, variant) / PARQUET_NAME
     if not path.exists():
         raise InputError(
@@ -170,10 +174,9 @@ def _source(
         row[0]
         for row in connection.execute(f"DESCRIBE SELECT * FROM {source}").fetchall()
     }
-    wanted = [*KEY_COLUMNS, AGE, FORBEARANCE]
-    for segment in SEGMENTS:
-        for name in columns_needed(cards, segment):
-            wanted.append(DERIVED_FROM[name] if name in DERIVED_COLUMNS else name)
+    wanted = list(KEY_COLUMNS)
+    for names in columns.values():
+        wanted += [DERIVED_FROM[n] if n in DERIVED_COLUMNS else n for n in names]
     if missing := sorted({c for c in wanted if c not in present}):
         raise InputError(
             f"A la tabla de variables ({variant}) le faltan columnas: {', '.join(missing)}"
@@ -191,18 +194,26 @@ def validate(
     models_dir: Path,
     progress: Callable[[str], None] = lambda message: None,
 ) -> ValidationReport:
-    """Valida las scorecards y publica el informe. Todas las entradas se comprueban antes de leer una sola fila."""
-    out = output_dir(config, report_dir)
-    cards, published = load_models(config, out, output_dir(config, models_dir))
+    """Valida las scorecards, las compara con el retador y publica el informe. Todas las entradas se comprueban antes de
+    leer una sola fila."""
+    out, models_out = output_dir(config, report_dir), output_dir(config, models_dir)
+    cards, published = load_models(config, out, models_out)
+    models = load_challengers(config, out, models_out, cards)
+    # `strict` solo se puntúa con las scorecards: no necesita las columnas del retador.
+    own = {s: [*columns_needed(cards, s), AGE, FORBEARANCE] for s in SEGMENTS}
+    every = {
+        s: [*own[s], *(n for (_, t), m in models.items() if t == s for n in m.names)]
+        for s in SEGMENTS
+    }
     with duckdb.connect() as connection:
-        main_source = _source(connection, processed_dir, TRAINING_VARIANT, cards)
+        main_source = feature_source(connection, processed_dir, TRAINING_VARIANT, every)
         strict_source = (
             None
             if config.sampling.mode == "dev"
-            else _source(connection, processed_dir, "strict", cards)
+            else feature_source(connection, processed_dir, "strict", own)
         )
         results = evaluate(
-            connection, config, cards, main_source, strict_source, progress
+            connection, config, cards, main_source, strict_source, progress, models
         )
     progress("informe y figuras")
     names = {segment: card.names for segment, card in cards.items()}
@@ -261,6 +272,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     except SelectionError as error:
         print(f"Error en la validacion cruzada: {error}", file=sys.stderr)
+        return 1
+    except ChallengerError as error:
+        print(f"Error en el retador: {error}", file=sys.stderr)
         return 1
     except duckdb.Error as error:
         # Se omite el mensaje original a propósito: puede contener datos.

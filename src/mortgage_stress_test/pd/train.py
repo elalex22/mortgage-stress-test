@@ -1,5 +1,6 @@
-"""Entrenamiento del modelo de PD (docs/SPEC_fase2.md §8.1). De momento, las etapas de §4.2-§5.1 para los dos
-segmentos: binning con WoE, filtros previos, selección forward y scorecards. El LightGBM se añadirá aquí.
+"""Entrenamiento de las scorecards de PD (docs/SPEC_fase2.md §8.1): las etapas de §4.2-§5.1 para los dos segmentos, que
+son binning con WoE, filtros previos, selección forward y scorecards. El retador LightGBM va aparte, en
+`pd.train_challenger`, para poder ajustarlo sin tocar las scorecards.
 
     uv run python -m mortgage_stress_test.pd.train [--mode {dev,full}] [--config configs/phase2.yaml]
 

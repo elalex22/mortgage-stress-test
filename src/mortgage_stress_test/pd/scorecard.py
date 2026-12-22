@@ -128,6 +128,13 @@ class Scorecard:
 # --- Puntos y escala ------------------------------------------------------------------------------------------------
 
 
+def columns_needed(cards: Mapping[str, Scorecard], segment: str) -> list[str]:
+    """Columnas de la tabla de variables que hacen falta para puntuar un segmento."""
+    variables = cards[segment].binning.variables
+    flags = [v.neutral_flag for v in variables.values() if v.neutral_flag]
+    return list(dict.fromkeys([*variables, *flags]))
+
+
 def _factor(points: PointsConfig) -> float:
     return points.pdo / math.log(2)
 

@@ -6,11 +6,12 @@ un hueco.
 """
 
 import math
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import date
 from functools import partial
 from pathlib import Path
 
+from mortgage_stress_test.data.disclosure import Cell, mask
 from mortgage_stress_test.data.eda import (
     GRID,
     NEGATIVE,
@@ -24,27 +25,35 @@ from mortgage_stress_test.data.eda import (
     _save,
 )
 from mortgage_stress_test.data.quality_report import Table, markdown_table
-from mortgage_stress_test.pd.config import Phase2Config
+from mortgage_stress_test.pd.challenger import edge_text
+from mortgage_stress_test.pd.challenger import label as variant_label
+from mortgage_stress_test.pd.config import SEGMENTS, Phase2Config
 from mortgage_stress_test.pd.metrics import RED, jeffreys, light
 from mortgage_stress_test.pd.train import DECIMALS
 from mortgage_stress_test.pd.validation import (
     AGE_TOP,
+    CONTRASTS,
+    DECISIVE,
     MORATORIUM,
     NORMAL,
-    SEGMENTS,
+    SAME,
+    SCORECARD,
     TEST,
     TOTAL,
     TRAIN,
     Check,
+    Conclusion,
+    Difference,
     Group,
     Metric,
     Results,
     Shown,
+    conclusion,
     grade_light,
     mask_groups,
+    reading,
 )
 
-MODEL = "scorecard"  # el retador tendrá sus propias filas en metrics.csv
 REPORT_NAME = "validation_report.md"
 SAMPLE_LABELS = {
     TRAIN: "train",
@@ -86,15 +95,22 @@ def _family(sample: str) -> str:
 
 
 def masked_metrics(results: Results) -> dict[tuple[str, str], tuple[Metric, Shown]]:
+    """Las de la scorecard."""
+    return _masked(results.metrics)
+
+
+def _masked(
+    metrics: Mapping[tuple[str, str], Metric],
+) -> dict[tuple[str, str], tuple[Metric, Shown]]:
     families: dict[str, list[Metric]] = {}
-    for m in results.metrics.values():
+    for m in metrics.values():
         families.setdefault(_family(m.sample), []).append(m)
     shown = {}
     for own in families.values():
         shown |= mask_groups(own)
     return {
         (sample, segment): (m, shown[segment, sample])
-        for (sample, segment), m in results.metrics.items()
+        for (sample, segment), m in metrics.items()
     }
 
 
@@ -106,19 +122,77 @@ def metrics_table(results: Results, config: Phase2Config) -> Table:
         "gini_drop_ci_high", "gini_light", "ks", "brier", "psi", "psi_light",
     )  # fmt: skip
     rows = []
-    for (sample, segment), (m, s) in masked_metrics(results).items():
-        counts = (MODEL, sample, segment, s.rows, s.loans, s.defaults)
-        if s.hidden:
-            rows.append((*counts, *[None] * (len(header) - len(counts))))
-            continue
-        is_train = sample == TRAIN
-        rows.append((
-            *counts, _round(m.defaults / m.rows), _round(m.expected / m.rows), _round(m.oe),
-            light(m.deviation, v.oe_abs_dev), _round(m.gini), *map(_round, m.gini_ci), _round(m.drop),
-            *map(_round, m.drop_ci), light(m.drop, v.gini_drop_pp), _round(m.ks), _round(m.brier), _round(m.psi),
-            None if is_train else light(m.psi, v.psi),
-        ))  # fmt: skip
+    # Primero la scorecard. Los colores del retador solo informan: el veredicto no los mira.
+    for model, metrics in {SCORECARD: results.metrics, **results.challengers}.items():
+        for (sample, segment), (m, s) in _masked(metrics).items():
+            counts = (model, sample, segment, s.rows, s.loans, s.defaults)
+            if s.hidden:
+                rows.append((*counts, *[None] * (len(header) - len(counts))))
+                continue
+            is_train = sample == TRAIN
+            rows.append((
+                *counts, _round(m.defaults / m.rows), _round(m.expected / m.rows), _round(m.oe),
+                light(m.deviation, v.oe_abs_dev), _round(m.gini), *map(_round, m.gini_ci), _round(m.drop),
+                *map(_round, m.drop_ci), light(m.drop, v.gini_drop_pp), _round(m.ks), _round(m.brier), _round(m.psi),
+                None if is_train else light(m.psi, v.psi),
+            ))  # fmt: skip
     return Table(header, rows)
+
+
+def visible_differences(results: Results) -> list[Difference]:
+    """Las que se pueden publicar: con los recuentos de la muestra ocultos, tampoco se da la diferencia."""
+    shown = masked_metrics(results)
+    return [d for d in results.comparison if not shown[d.sample, d.segment][1].hidden]
+
+
+def comparison_table(results: Results, config: Phase2Config) -> Table:
+    """Diferencias de Gini de §7.6. La lectura solo va donde dirime: A - S y B - S en `current`, OOT normal."""
+    header = (
+        "sample", "segment", "contrast", "gini_diff_pp", "se", "ci_low", "ci_high", "reading", "capacity_reserve",
+    )  # fmt: skip
+    visible = {(d.sample, d.segment, d.contrast) for d in visible_differences(results)}
+    readings = decisive_readings(results, config)
+    rows = []
+    for d in results.comparison:
+        if (d.sample, d.segment, d.contrast) not in visible:
+            rows.append((d.sample, d.segment, d.contrast, *[None] * 6))
+            continue
+        read = reserve = None
+        if (d.sample, d.segment) == DECISIVE and d.contrast in readings:
+            read, reserved = readings[d.contrast]
+            reserve = str(reserved).lower()
+        rows.append(
+            (d.sample, d.segment, d.contrast, _round(d.diff_pp), *map(_round, d.ci), read, reserve)
+        )  # fmt: skip
+    return Table(header, rows)
+
+
+def decisive_readings(
+    results: Results, config: Phase2Config
+) -> dict[str, tuple[str, bool]]:
+    """Lectura de A - S y de B - S donde dirimen, y si llevan reserva: solo un empate la lleva (decisión 70)."""
+    found = {}
+    for d in visible_differences(results):
+        variant = {"A-S": "a", "B-S": "b"}.get(d.contrast)
+        if (d.sample, d.segment) != DECISIVE or variant is None:
+            continue
+        if (value := reading(d, config.validation.challenger_gap_pp)) is not None:
+            model = results.models[variant, d.segment]
+            found[d.contrast] = (value, value == SAME and model.at_capacity)
+    return found
+
+
+def final_conclusion(results: Results, config: Phase2Config) -> Conclusion | None:
+    readings = decisive_readings(results, config)
+    if len(readings) < 2:
+        return None
+    segment = DECISIVE[1]
+    return conclusion(
+        readings["A-S"][0],
+        readings["B-S"][0],
+        results.models["a", segment].at_capacity,
+        results.models["b", segment].at_capacity,
+    )
 
 
 def year_table(results: Results, config: Phase2Config) -> Table:
@@ -319,6 +393,8 @@ def tables(results: Results, config: Phase2Config) -> dict[str, Table]:
         "calibration_by_grade": grade_table(results, config),
         "calibration_by_age": age_table(results),
     }
+    if results.challengers:
+        found["model_comparison"] = comparison_table(results, config)
     if results.checks:
         found |= {
             "verdict": verdict_table(results),
@@ -380,7 +456,8 @@ def _analysis_plan(config: Phase2Config) -> list[str]:
     return [
         (
             "**Limitación y plan de análisis (decisión 64, escrito antes de ver el resultado).** El modelo no llega al Gini "
-            "mínimo en `current`. El umbral no se baja. El LightGBM se comparará con la scorecard en las mismas muestras:"
+            "mínimo en `current`. El umbral no se baja. El LightGBM se compara con la scorecard en las mismas muestras "
+            "(sección 9):"
         ),
         "",
         (
@@ -391,6 +468,204 @@ def _analysis_plan(config: Phase2Config) -> list[str]:
         "- entre medias, las dos cosas en parte.",
         "",
     ]
+
+
+# --- Retador (§7.6) ---
+
+CONTRAST_LABELS = {
+    "A-S": "A − S: otra forma, mismas variables",
+    "B-S": "B − S: todas las candidatas",
+    "B-A": "B − A: lo que añade la selección",
+    "C-S": "C − S: todas menos el historial de mora",
+    "C-A": "C − A: selección, sin historial de mora",
+    "B-C": "B − C: historial de mora",
+}
+# Lo que se esperaba antes de entrenar (decisión 70), en puntos de Gini: (test in-time, OOT normal).
+EXPECTED = {
+    ("A-S", "current"): ((1, 2), (0, 1.5)),
+    ("C-A", "current"): ((1, 3), (0, 2)),
+    ("B-C", "current"): ((2, 5), (2, 5)),
+    ("B-S", "current"): ((4, 9), (2, 7)),
+    ("A-S", "delinquent"): ((1, 3), (-1, 2)),
+}
+RESERVE = (
+    "**Reserva:** ese retador eligió un límite de capacidad de la rejilla. Pudo quedarse corto, así que el empate no basta "
+    "para concluir."
+)
+
+
+def difference_text(d: Difference) -> str:
+    _, low, high = d.ci
+    if d.diff_pp is None:
+        return "-"
+    return f"{d.diff_pp:+.1f} [{_signed(low)}, {_signed(high)}]"
+
+
+def _signed(value: float | None) -> str:
+    return "-" if value is None else f"{value:+.1f}"
+
+
+def gap_findings(results: Results, config: Phase2Config) -> list[str]:
+    """Hallazgo de §7.3: A o B superan a la scorecard en más de 5 puntos. No cambia el veredicto."""
+    gap = config.validation.challenger_gap_pp
+    return [
+        f"- LGBM-{d.contrast[0]} supera a la scorecard en {d.diff_pp:.1f} puntos de Gini en el {SAMPLE_LABELS[d.sample]}, "
+        f"{SEGMENT_LABELS[d.segment]} (umbral: {gap:g}). El campeón no cambia."
+        for d in visible_differences(results)
+        if d.contrast in ("A-S", "B-S")
+        and d.sample in (TEST, NORMAL)
+        and d.diff_pp is not None
+        and d.diff_pp > gap + 1e-9
+    ]
+
+
+def _null_lines(results: Results) -> list[str]:
+    lines = []
+    for n in results.null_rows:
+        rows = mask(Cell(n.rows, n.loans))
+        share = "" if isinstance(rows, str) else f" ({100 * n.rows / n.total:.2f} %)"
+        sample = SAMPLE_LABELS.get(n.sample, n.sample)
+        lines.append(
+            f"- LGBM-{n.model[-1].upper()}, `{n.segment}`, {sample}: {rows} filas{share} con `{n.variable}` nula, que el modelo "
+            "trata como un 0 porque no vio ningún nulo al ajustar."
+        )
+    return lines
+
+
+def _contrast_table(results: Results, samples: Sequence[str]) -> Table:
+    """Una fila por contraste y segmento; una columna por muestra."""
+    cells = {(d.contrast, d.segment, d.sample): d for d in visible_differences(results)}
+    rows = []
+    for segment in (*SEGMENTS, TOTAL):
+        for name, *_ in CONTRASTS:
+            own = [cells.get((name, segment, s)) for s in samples]
+            if any(own):
+                rows.append((segment, CONTRAST_LABELS[name], *("-" if d is None else difference_text(d) for d in own)))  # fmt: skip
+    return Table(("segmento", "diferencia (pp) [IC 95 %]", *(SAMPLE_LABELS[s] for s in samples)), rows)  # fmt: skip
+
+
+def _expected_table(results: Results) -> Table:
+    cells = {(d.contrast, d.segment, d.sample): d for d in visible_differences(results)}
+    rows = []
+    for (contrast, segment), ranges in EXPECTED.items():
+        for sample, (low, high) in zip((TEST, NORMAL), ranges, strict=True):
+            d = cells.get((contrast, segment, sample))
+            if d is None or d.diff_pp is None:
+                continue
+            inside = "sí" if low <= round(d.diff_pp, 1) <= high else "no"
+            rows.append((
+                CONTRAST_LABELS[contrast].partition(":")[0], segment, SAMPLE_LABELS[sample],
+                f"{low:+g} a {high:+g}", difference_text(d), inside,
+            ))  # fmt: skip
+    return Table(("diferencia", "segmento", "muestra", "esperado (pp)", "observado", "dentro"), rows)  # fmt: skip
+
+
+def _reading_lines(results: Results, config: Phase2Config) -> list[str]:
+    readings = decisive_readings(results, config)
+    found = final_conclusion(results, config)
+    where = f"`{DECISIVE[1]}`, {SAMPLE_LABELS[DECISIVE[0]]}"
+    lines = [
+        f"### Lectura ({where})",
+        "",
+        "La regla se fijó antes de entrenar (decisión 70). Las demás muestras son apoyo y no dirimen.",
+        "",
+    ]
+    cells = {
+        d.contrast: d
+        for d in visible_differences(results)
+        if (d.sample, d.segment) == DECISIVE
+    }
+    for name, (value, reserve) in readings.items():
+        mark = ", con reserva" if reserve else ""
+        text = difference_text(cells[name])
+        lines.append(f"- **{CONTRAST_LABELS[name]}:** {text} pp: {value}{mark}.")
+    if any(reserve for _, reserve in readings.values()):
+        lines += ["", RESERVE]
+    if found is None:
+        return [*lines, "", "Sin lectura combinada: falta alguna diferencia.", ""]
+    mark = " (con reserva)" if found.reserve else ""
+    lines += ["", f"**Conclusión: {found.title}{mark}.** {found.text}"]
+    b = _masked(results.challengers["lgbm_b"])[DECISIVE][0]
+    limit = config.validation.min_gini_current
+    reaches = "llega" if b.gini is not None and b.gini >= limit - 1e-12 else "no llega"
+    parts = {k: cells[k].diff_pp for k in ("A-S", "C-A", "B-C") if k in cells}
+    if len(parts) == 3 and None not in parts.values():
+        lines += [
+            "",
+            (f"**Reparto de B − S** ({cells['B-S'].diff_pp:+.1f} pp): forma {parts['A-S']:+.1f}, selección sin historial "
+             f"{parts['C-A']:+.1f}, historial de mora {parts['B-C']:+.1f}. Cada parte es lo que aporta por encima de la "
+             "anterior: con otro orden, el reparto sería distinto."),
+        ]  # fmt: skip
+    lines += [
+        "",
+        f"**Ganar no es aprobar.** El Gini de LGBM-B es {gini_text(b)}: {reaches} al mínimo de A3 ({100 * limit:.0f} %).",
+        "",
+        "### Esperado y observado",
+        "",
+        "Los rangos se escribieron antes de entrenar (decisión 70).",
+        "",
+        *markdown_table(_expected_table(results)),
+    ]
+    return lines
+
+
+def challenger_lines(results: Results, config: Phase2Config) -> list[str]:
+    """La sección del retador. Con `dev`, solo train y CV, y sin lectura."""
+    if not results.challengers:
+        return ["Sin retador en esta ejecución.", ""]
+    dev = not results.checks
+    samples = [s for s in SAMPLE_LABELS if (s, "current") in results.metrics]
+    lines = [
+        ("El LightGBM es un diagnóstico (decisiones 68-72): dice si a la scorecard le falta forma o información. No interviene "
+         "en el veredicto ni sustituye al campeón. **A** usa las variables de la scorecard; **B**, todas las candidatas; "
+         "**C**, las de B sin el historial de mora. S es la scorecard."),
+        "",
+        "### Gini de cada modelo",
+        "",
+    ]  # fmt: skip
+    masked = {SCORECARD: masked_metrics(results), **{n: _masked(m) for n, m in results.challengers.items()}}  # fmt: skip
+    rows = []
+    for segment in (*SEGMENTS, TOTAL):
+        for name, own in masked.items():
+            if not any(k[1] == segment for k in own):
+                continue
+            cells = (own.get((s, segment)) for s in samples)
+            title = "scorecard" if name == SCORECARD else f"LGBM-{name[-1].upper()}"
+            rows.append((segment, title, *("-" if c is None or c[1].hidden else gini_text(c[0]) for c in cells)))  # fmt: skip
+    lines += markdown_table(Table(("segmento", "modelo", *(SAMPLE_LABELS[s] for s in samples)), rows))  # fmt: skip
+    lines += [
+        "### Diferencias",
+        "",
+        ("Bootstrap pareado: en cada réplica, los mismos préstamos para los dos modelos. El Gini del retador usa su score sin "
+         "calibrar. En el train, el retador puntúa las filas con las que se ajustó: ahí su ventaja no prueba nada."),
+        "",
+        *markdown_table(_contrast_table(results, samples)),
+        "Por año (CV y OOT): `model_comparison.csv` y `challenger_gap.png`.",
+        "",
+    ]  # fmt: skip
+    if dev:
+        lines += [
+            "**Sin lectura (modo dev):** la comparación se lee en el OOT normal, que este modo no abre.",
+            "",
+        ]
+    else:
+        lines += _reading_lines(results, config)
+    lines += ["### Qué usa el retador", ""]
+    shap_rows = []
+    for (variant, segment), model in results.models.items():
+        top = ", ".join(f"`{n}`" for n, _ in model.explanation.importance[:3])
+        pair = " × ".join(f"`{n}`" for n in model.explanation.pairs[0][:2]) if model.explanation.pairs else "-"  # fmt: skip
+        shap_rows.append((variant_label(variant), segment, top, pair))
+    lines += markdown_table(Table(("modelo", "segmento", "mayor |SHAP| medio".replace("|SHAP|", "abs(SHAP)"), "par con más interacción"), shap_rows))  # fmt: skip
+    lines += ["Detalle y cómo leerlo: `challenger_summary.md`.", "", "### Hallazgos", ""]  # fmt: skip
+    found = [] if dev else gap_findings(results, config)
+    found += [
+        f"- {variant_label(v)}, `{s}`: {'; '.join(map(edge_text, m.edges))}."
+        for (v, s), m in results.models.items()
+        if m.edges
+    ]
+    found += _null_lines(results)
+    return [*lines, *(found or ["Ninguno."]), ""]
 
 
 def _light_cell(value: str, colour: str | None) -> str:
@@ -617,8 +892,7 @@ def markdown(results: Results, config: Phase2Config, names: dict[str, tuple[str,
     lines += [
         "## 9. Retador" if not dev else "## 8. Retador",
         "",
-        "Pendiente: el LightGBM se compara con la scorecard en la entrega siguiente (§5.2).",
-        "",
+        *challenger_lines(results, config),
         "## 10. Limitaciones" if not dev else "## 9. Limitaciones",
         "",
         "- El modelo es de media del ciclo: su nivel por año no es de fiar hasta la Fase 3.",
@@ -663,6 +937,19 @@ def _age_summary(results: Results) -> Table:
     return Table(header, rows)
 
 
+def _challenger_summary(results: Results, config: Phase2Config) -> list[str]:
+    readings = decisive_readings(results, config)
+    lines = []
+    for d in visible_differences(results):
+        if (d.sample, d.segment) == DECISIVE and d.contrast in readings:
+            value, reserve = readings[d.contrast]
+            mark = " (con reserva por capacidad)" if reserve else ""
+            lines.append(f"  Retador, {d.contrast}: {difference_text(d)} pp, {value}{mark}")  # fmt: skip
+    if (found := final_conclusion(results, config)) is not None:
+        lines.append(f"  Conclusion: {found.title}{' (con reserva)' if found.reserve else ''}")  # fmt: skip
+    return lines
+
+
 def summary(results: Results, config: Phase2Config, output_dir: Path) -> str:
     """Resumen para la terminal: solo agregados, y solo caracteres de cp1252 (consola de Windows)."""
     lines = [
@@ -685,6 +972,7 @@ def summary(results: Results, config: Phase2Config, output_dir: Path) -> str:
         lines.append(
             f"  CV, current: Gini medio de {len(cv)} folds {100 * sum(cv) / len(cv):.1f} %"
         )
+    lines += _challenger_summary(results, config)
     return "\n".join(lines)
 
 
@@ -925,6 +1213,60 @@ def figure_strict(results: Results, path: Path) -> None:
     plt.close(fig)
 
 
+GAP_COLORS = {"A-S": SERIES[0], "B-S": SERIES[1], "C-S": SERIES[2]}
+
+
+def figure_gap(results: Results, config: Phase2Config, path: Path) -> None:
+    """Ventaja de cada variante sobre la scorecard: arriba, por muestra; abajo, por año."""
+    plt = _pyplot()
+    fig, axes = plt.subplots(2, 2, figsize=(11, 7.5))
+    cells: dict[tuple[str, str], list[Difference]] = {}
+    for d in visible_differences(results):
+        if d.contrast in GAP_COLORS and d.diff_pp is not None:
+            cells.setdefault((d.contrast, d.segment), []).append(d)
+    samples = [s for s in SAMPLE_LABELS if (s, "current") in results.metrics]
+    gap = config.validation.challenger_gap_pp
+    for column, segment in enumerate(SEGMENTS):
+        top, bottom = axes[0, column], axes[1, column]
+        names = [c for c in GAP_COLORS if (c, segment) in cells]
+        for i, name in enumerate(names):
+            color, text = GAP_COLORS[name], f"LGBM-{name[0]} − scorecard"
+            own = {d.sample: d for d in cells[name, segment]}
+            shift = 0.18 * (i - (len(names) - 1) / 2)
+            points = [(j + shift, own[s]) for j, s in enumerate(samples) if s in own]
+            ys = [d.diff_pp for _, d in points]
+            low, high = (
+                [abs((d.diff_pp if d.ci[k] is None else d.ci[k]) - d.diff_pp) for _, d in points] for k in (1, 2)
+            )  # fmt: skip
+            top.errorbar([x for x, _ in points], ys, yerr=[low, high], fmt="o", markersize=6, color=color, capsize=3, label=text)  # fmt: skip
+            for kind in ("cv", "oot"):
+                years = sorted(
+                    (int(s.rpartition("_")[2]), d.diff_pp)
+                    for s, d in own.items()
+                    if s.startswith(f"{kind}_") and s.rpartition("_")[2].isdigit()
+                )
+                bottom.plot([y for y, _ in years], [v for _, v in years], color=color, marker="o", markersize=4)  # fmt: skip
+        for ax in (top, bottom):
+            ax.axhline(0, color=TEXT_SECONDARY, linewidth=1)
+            ax.axhline(gap, color=TEXT_SECONDARY, linewidth=1, linestyle="--", label=f"umbral prerregistrado ({gap:g} pp)")  # fmt: skip
+        top.set_xticks(range(len(samples)), [SAMPLE_LABELS[s] for s in samples])
+        top.set_xlim(-0.5, len(samples) - 0.5)
+        top.set_title(f"Segmento {SEGMENT_LABELS[segment]}")
+        bottom.set_title("Por año del snapshot")
+        _year_axis(bottom, results)
+        if results.checks:
+            _shade_moratorium(bottom)
+    for ax in axes[:, 0]:
+        ax.set_ylabel("diferencia de Gini (pp)")
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="upper center", ncols=4, bbox_to_anchor=(0.5, 0.97))
+    fig.subplots_adjust(hspace=0.35)
+    _note(fig, "Barras: intervalo al 95 % (bootstrap pareado). En el train, el retador puntúa las filas con las que se ajustó. "
+               "Escalas verticales distintas.")  # fmt: skip
+    _save(fig, path)
+    plt.close(fig)
+
+
 def grade_shares(results: Results) -> dict[tuple[str, str], dict[int, float]]:
     """Peso de cada grado visible en cada muestra, sobre todas sus filas."""
     shares: dict = {}
@@ -944,6 +1286,8 @@ def figures(
         "calibration_by_year.png": partial(figure_years, results),
         **{f"woe_{s}.png": partial(figure_woe, published[s]) for s in SEGMENTS},
     }
+    if results.challengers:
+        found["challenger_gap.png"] = partial(figure_gap, results, config)
     if results.checks:
         found |= {
             "calibration_by_grade.png": partial(figure_grades, results),

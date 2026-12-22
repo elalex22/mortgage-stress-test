@@ -88,19 +88,55 @@ resultados; bajarlo después para aprobar le quitaría el sentido.
 
 **Si A3 falla, ¿de quién es la culpa?** El LightGBM ayuda a separarlo, porque encuentra solo las interacciones y las formas
 que la scorecard no puede representar. Si gana con claridad, el límite era la forma del modelo. Si se queda igual, apunta
-a la información: el SFLLD no tiene ingresos actuales, empleo ni otras deudas.
+a la información: el SFLLD no tiene ingresos actuales, empleo ni otras deudas. Cómo se lee, en la sección 6.
 
 **Dos trampas al leer la caída de Gini.** El train mezcla 17 años, y ordenar entre años malos y buenos es más fácil que
 ordenar dentro de uno solo: parte de la caída de un año suelto viene de ahí. Y el Gini de la validación cruzada es algo
 optimista, porque las variables se eligieron con cinco de esos años.
 
-## 6. O/E por antigüedad
+## 6. Cómo leer la comparación con el retador
+
+**La pregunta.** La scorecard no llega al Gini mínimo. ¿Es porque suma puntos y no ve combinaciones, o porque los datos no dan
+más? Se entrena un modelo que no tiene la primera limitación y se mira si gana.
+
+| Modelo | Variables | Si gana a la scorecard... |
+|---|---|---|
+| LGBM-A | Las mismas que la scorecard | Le falta **forma**: curvas o combinaciones |
+| LGBM-B | Todas las candidatas | Le falta forma, o dejó fuera variables útiles |
+| LGBM-C (`current`) | Las de B, sin la mora pasada | Con B − C se mide lo que aporta esa mora |
+
+**La diferencia se mide por parejas.** Dos Gini de 52 % y 54 %, cada uno con ±1,4 puntos, parecen indistinguibles. Pero los dos
+modelos puntúan los mismos préstamos: si una réplica saca una muestra difícil, bajan los dos. Al restar réplica a réplica, esa
+suerte común se cancela y el intervalo de la diferencia es mucho más estrecho que el de cada Gini.
+
+**El orden de la lectura importa:**
+
+1. si el intervalo contiene el 0, no hay diferencia demostrable, aunque el valor puntual sea alto;
+2. si está todo por debajo de 0, el retador es peor. Eso habla de sobreajuste, no de los datos;
+3. si la diferencia supera 5 puntos, la ventaja es grande;
+4. lo demás es intermedio.
+
+Solo se lee en `current`, OOT normal, que es donde falla A3. La regla y lo que se esperaba ver se escribieron antes de entrenar.
+
+**Qué significa "con reserva".** Los hiperparámetros se eligen de una lista cerrada. Si gana el valor más complejo de la lista, uno
+mayor quizá habría ganado más: el retador pudo quedarse corto, y un empate suyo no prueba que falte información. Mira cuánto
+Gini ganó ese valor al anterior. Si fue casi nada, la lista ya era suficiente.
+
+**Tres trampas:**
+
+- **En el train el retador siempre gana.** Puntúa las filas con las que se ajustó. Esa ventaja no prueba nada.
+- **SHAP no mide lo mismo que el Gini.** Dice cuánto mueve cada variable la predicción, de media. Una que afecta mucho a pocos
+  préstamos sale pequeña aunque ayude a ordenar.
+- **El reparto depende del orden.** "Forma, selección, historial" suma exactamente B − S, pero cada parte es lo que se añade a la
+  anterior.
+
+## 7. O/E por antigüedad
 
 Ninguna scorecard usa la edad del préstamo. Los impagos suelen subir en los primeros años y bajar después (seasoning). Si el
 O/E cambia mucho con la edad, el satélite podría atribuir a la macro lo que solo es una cartera que envejece. Es un indicio y
 no una prueba: los préstamos de 3 años de 2009 son también los de la cosecha de 2006.
 
-## 7. Celdas ocultas
+## 8. Celdas ocultas
 
 Con menos de 10 préstamos se publica `<10`, y otra celda se oculta con `*` para que la primera no se pueda despejar
 restando. También se ocultan sus tasas y su O/E, incluido el del veredicto: con las filas y la PD, el O/E da los defaults. Los

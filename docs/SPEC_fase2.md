@@ -655,7 +655,7 @@ trabajo futuro.
 
 **Comparación.** Las métricas de §7.1 se calculan para cada modelo en las mismas muestras. La diferencia de Gini lleva un bootstrap
 **pareado** por préstamo: en cada réplica, la misma extracción para los dos modelos. Se publican A − S, B − S y B − A en todas las
-muestras y, en `current`, C − A y B − C (S es la scorecard). El total de la cartera no incluye C.
+muestras y, en `current`, C − S, C − A y B − C (S es la scorecard). El total de la cartera no incluye C.
 
 **Dirime `current` en el OOT normal.** A − S y B − S se leen por separado, en este orden:
 1. el intervalo al 95 % contiene el 0: **indistinguible**;

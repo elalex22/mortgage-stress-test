@@ -1133,6 +1133,35 @@ corrige, se repite y se anota aquí.
 - **Las versiones** citadas se han consultado en la documentación y el código publicados, sin instalar los paquetes. Al instalarlos
   se repite la comprobación y se citan fichero y línea.
 
+### Detalles fijados al programar el retador (2026-12-22)
+
+Escritos después del prerregistro (commit `f70e748`) y antes de entrenar con datos reales. Ninguno cambia las variantes, la rejilla,
+la regla de lectura ni las expectativas.
+
+- **Versiones instaladas:** lightgbm 4.7.0 y shap 0.54.1, las previstas. La comprobación, repetida con ellas:
+
+  | Qué | Dónde o cómo |
+  |---|---|
+  | Las interacciones son cosa de `shap` | `lightgbm/basic.py`, líneas 4864-4867 |
+  | Las categóricas negativas cuentan como nulo | `lightgbm/basic.py`, línea 4999 |
+  | Un corte categórico se guarda como `2 ** (cat - 1)` | `shap/explainers/_tree.py`, línea 2024 |
+  | `deterministic` con `force_row_wise` | Dos ajustes dan el mismo modelo, byte a byte (test K08) |
+  | `feature_pre_filter = false` | Reutiliza los datos con otro `min_data_in_leaf` |
+  | Los primeros N árboles son el modelo de N árboles | Predicciones iguales (test L05) |
+  | Una categoría no vista equivale a un nulo | Predicciones iguales |
+  | Las interacciones suman el SHAP nativo | Error de 3·10⁻¹⁵; con el código 0, de 0,15 (test L09) |
+
+- **Nulos que LightGBM trata como 0.** El tipo de nulo se lee del propio modelo, no del train. LightGBM lo decide con una muestra
+  de 200.000 filas: si una variable tiene muy pocos nulos, puede no verlos.
+- **La PD se guarda por celda, no por score.** En el total de la cartera, dos filas de segmentos distintos pueden empatar en score y
+  tener distinta PD calibrada. En la scorecard no pasa, y sus filas de `metrics.csv` no cambian (test L14).
+- **C − S se publica y se dibuja,** porque la figura compara cada variante con la scorecard. Es `(A − S) + (C − A)` y no
+  interviene en la lectura.
+- **`challenger_models.json` guarda la configuración con la que se ajustó.** `pd.validate` la compara con la actual, salvo
+  `num_threads`: con `deterministic` no cambia el resultado.
+- **Primeros folds de `delinquent`.** Pueden no tener filas para ninguna división. El modelo es entonces constante y su Gini, 0. No es
+  un error: penaliza a esa combinación en la rejilla.
+
 ## Detalles fijados al redactar
 
 No se preguntaron en la entrevista; se comunicaron al usuario y se pueden cambiar.

@@ -9,12 +9,14 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "duckdb>=2.0.1",
+    "lightgbm>=4.7.0",
     "matplotlib>=3.11.2",
     "openpyxl>=3.1.5",
     "optbinning>=1.1.0",
     "polars>=2.2.0",
     "pyyaml>=6.0.5",
     "scikit-learn>=1.10",
+    "shap>=0.54.1",
     "statsmodels>=0.15.0",
 ]
 
