@@ -38,7 +38,7 @@ features:
 # Rangos [desde, hasta). `split` se calcula al vuelo al leer la tabla de variables (no se guarda en ella), así que
 # cambiar de modo no obliga a rehacer pd.features. `dev` sirve para iterar; los resultados se publican con `full`.
 sampling:
-  mode: dev                             # full | dev
+  mode: full                             # full | dev
   n_buckets: 100
   full: {train: [0, 25], calibration: [25, 30], test: [30, 50]}   # 25 % de los préstamos entrena
   dev: {train: [0, 5], calibration: [25, 26], test: [30, 34]}     # 5 %
