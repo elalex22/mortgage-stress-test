@@ -7,7 +7,7 @@ erratas. De momento existen los bloques que lee el código ya escrito (`inputs`,
 
 import itertools
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -55,6 +55,7 @@ FORBIDDEN_PREDICTORS = {
     "orig_interest_rate": "calendario encubierto: sigue el nivel de tipos del año de concesión (lo sustituye sato)",
     "current_interest_rate": "calendario encubierto: sigue el nivel de tipos del año de concesión",
     "orig_upb": "calendario encubierto: el importe nominal crece con los precios de la vivienda",
+    "channel": "calendario encubierto: la categoría T solo existe hasta la cosecha 2008 (se usa channel_group)",
 }
 
 
@@ -145,7 +146,6 @@ class BinningConfig:
     max_n_bins: int
     min_bin_size: float
     min_bin_n_event: int
-    cat_cutoff: float
     trends: dict[str, str]  # variable numérica -> forma de la tasa de default
     categorical: tuple[str, ...]
     binary: tuple[str, ...]
@@ -174,6 +174,8 @@ class SelectionConfig:
     max_abs_corr: float
     max_vif: float
     forced_variables: tuple[str, ...]
+    # Exentas de F2, con el motivo (decisión 59): su PSI es de composición de la cartera, no de definición.
+    psi_exempt: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -507,7 +509,6 @@ def _binning(value: Any) -> BinningConfig:
             "max_n_bins",
             "min_bin_size",
             "min_bin_n_event",
-            "cat_cutoff",
             "trends",
             "categorical",
             "binary",
@@ -557,9 +558,6 @@ def _binning(value: Any) -> BinningConfig:
             block["min_bin_size"], "binning.min_bin_size", 0, 0.5, open_low=True
         ),
         min_bin_n_event=min_bin_n_event,
-        cat_cutoff=_number(
-            block["cat_cutoff"], "binning.cat_cutoff", 0, 0.5, open_low=True
-        ),
         trends=dict(trends),
         categorical=categorical,
         binary=binary,
@@ -570,13 +568,34 @@ def _selection(value: Any, binning: BinningConfig) -> SelectionConfig:
     block = _section(
         value,
         "selection",
-        {"min_iv", "max_psi", "max_abs_corr", "max_vif", "forced_variables"},
+        {
+            "min_iv",
+            "max_psi",
+            "max_abs_corr",
+            "max_vif",
+            "forced_variables",
+            "psi_exempt",
+        },
     )
     forced = _names(block["forced_variables"], "selection.forced_variables")
     if missing := [v for v in forced if v not in binning.candidates]:
         raise ConfigError(
             f"selection.forced_variables: {missing} no están entre las candidatas de binning"
         )
+    exempt = block["psi_exempt"]
+    if not isinstance(exempt, dict):
+        raise ConfigError(
+            "selection.psi_exempt debe asociar cada variable con el motivo de la exención"
+        )
+    for variable, reason in exempt.items():
+        if variable not in binning.candidates:
+            raise ConfigError(
+                f"selection.psi_exempt: {variable} no está entre las candidatas de binning"
+            )
+        if not isinstance(reason, str) or not reason.strip():
+            raise ConfigError(
+                f"selection.psi_exempt.{variable}: hace falta el motivo (por qué su PSI no es un cambio de definición)"
+            )
     return SelectionConfig(
         min_iv=_number(block["min_iv"], "selection.min_iv", 0, 10),
         max_psi=_number(block["max_psi"], "selection.max_psi", 0, 10, open_low=True),
@@ -585,4 +604,5 @@ def _selection(value: Any, binning: BinningConfig) -> SelectionConfig:
         ),
         max_vif=_number(block["max_vif"], "selection.max_vif", 1, 1000, open_low=True),
         forced_variables=forced,
+        psi_exempt={str(k): str(v).strip() for k, v in exempt.items()},
     )

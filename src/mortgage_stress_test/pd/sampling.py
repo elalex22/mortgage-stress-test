@@ -45,11 +45,16 @@ UNUSED = "unused"
 SPLITS = (*SAMPLE_ROLES, "oot_moratorium", "oot_normal", UNUSED)
 
 # Variables que se derivan al leer, como el split. `num_units` agrupa 3 y 4 viviendas: son pocas y parecidas (§4.2).
+# `channel` se armoniza en Retail frente a TPO (decisión 58): `T` es "Third Party Origination - Not Specified", un
+# préstamo de terceros del que no consta si fue Broker o Correspondent, y su peso cambia por cómo se informa el canal.
 DERIVED_COLUMNS = {
     "num_units_group": (
         "CASE WHEN num_units = 1 THEN '1' WHEN num_units = 2 THEN '2' WHEN num_units >= 3 THEN '3-4' END"
     ),
+    "channel_group": "CASE WHEN channel = 'R' THEN 'retail' WHEN channel IN ('B', 'C', 'T') THEN 'tpo' END",
 }
+# Columna de la tabla de variables de la que sale cada derivada (para comprobar que existe antes de leer).
+DERIVED_FROM = {"num_units_group": "num_units", "channel_group": "channel"}
 
 
 def hash_bucket(loan_id: str, n_buckets: int = 100) -> int:
@@ -85,11 +90,11 @@ def split_sql(config: Phase2Config, period: str, bucket: str) -> str:
         ELSE '{UNUSED}' END"""
 
 
-def sampled_sql(config: Phase2Config, source: str) -> str:
-    """SQL que añade `hash_bucket`, `period`, `split` y `DERIVED_COLUMNS` a `source` (tabla, vista o
-    `read_parquet(...)`)."""
+def sampled_sql(config: Phase2Config, source: str, derived: Sequence[str] = ()) -> str:
+    """SQL que añade `hash_bucket`, `period`, `split` y las columnas `derived` de `DERIVED_COLUMNS` a `source` (tabla,
+    vista o `read_parquet(...)`). Solo se derivan las pedidas: cada una necesita su columna de origen."""
     n = config.sampling.n_buckets
-    derived = ", ".join(f"{sql} AS {name}" for name, sql in DERIVED_COLUMNS.items())
+    extra = "".join(f", {DERIVED_COLUMNS[name]} AS {name}" for name in derived)
     return f"""
     WITH hashed AS (
         SELECT *,
@@ -97,7 +102,7 @@ def sampled_sql(config: Phase2Config, source: str) -> str:
                {period_sql(config)} AS period
         FROM {source}
     )
-    SELECT *, {split_sql(config, "period", "hash_bucket")} AS split, {derived}
+    SELECT *, {split_sql(config, "period", "hash_bucket")} AS split{extra}
     FROM hashed
     """
 
@@ -169,7 +174,7 @@ def load_rows(
         for c in dict.fromkeys(("loan_id", "snapshot_date", "default_12m", *columns))
     )
     query = f"""
-        SELECT {wanted} FROM ({sampled_sql(config, source)})
+        SELECT {wanted} FROM ({sampled_sql(config, source, [c for c in columns if c in DERIVED_COLUMNS])})
         WHERE split = {literal(split)} AND segment = {literal(segment)} AND default_12m IS NOT NULL
         ORDER BY loan_id, snapshot_date
     """

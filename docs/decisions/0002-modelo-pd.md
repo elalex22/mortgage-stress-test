@@ -43,8 +43,11 @@ la decisión 42). Toda la evidencia numérica es agregada (consultas del 2026-12
 | 52 | Modelo final | Congelado en el desarrollo; reestimación como trabajo futuro |
 | 53 | Requisito para la Fase 3 | El satélite se estima sobre el O/E por trimestre, no sobre la tasa bruta |
 | 54 | Split al vuelo | `hash_bucket`, `period` y `split` se calculan al leer; no se guardan en la tabla de variables |
-| 55 | Tramos no optimizados | Missing y binarias: tramo propio con ≥ 50 eventos y ≥ 10 préstamos; si no, se fusionan |
+| 55 | Tramos no optimizados | Missing, binarias y categóricas: tramo propio con ≥ 50 eventos y ≥ 10 préstamos; si no, se fusionan |
 | 56 | VIF antes del forward | Informativo; F4 sigue siendo una restricción del forward |
+| 57 | PSI del DTI | Sin las filas de Relief Refinance |
+| 58 | Canal | Armonizado en Retail frente a TPO (B, C y T) |
+| 59 | PSI de composición | `loan_age_months` y `upb_ratio` exentas de F2, con su PSI publicado |
 
 ## Muestra y particiones
 
@@ -326,6 +329,9 @@ la decisión 42). Toda la evidencia numérica es agregada (consultas del 2026-12
   explicación de cómo elige los cortes ([optbinning_cortes.md](../optbinning_cortes.md)). Se usa la librería, pero
   se comprueba que hace lo que la spec dice.
 - `optbinning` no sabe asignar "WoE 0" a una categoría: el DTI se ajusta sin las RR y el 0 se asigna al transformar.
+- **Alcance (precisado al implementar, decisión 55):** `optbinning` elige los cortes de las numéricas. Las binarias y
+  las categóricas se agrupan en el código con la regla de eventos de la decisión 55, porque la librería les imponía un
+  mínimo de filas.
 - `statsmodels` da errores estándar agrupados por préstamo, necesarios por el solapamiento de ventanas (SPEC §4.7).
 - **Coste:** dependencia pesada (OR-Tools, unos 100 MB).
 
@@ -426,6 +432,29 @@ Tomadas con el usuario el 2026-12-21, al planificar la implementación.
   cae en F1).
 - **Por qué no el 5 %:** lo que estabiliza un WoE son los eventos, no la fracción de filas. Con el 5 %, flags raros
   pero muy informativos (el forbearance) desaparecerían aunque tuvieran miles de eventos.
+- **Ampliación a las categóricas (2026-12-22, propuesta del usuario).** La primera ejecución con datos reales en modo
+  `dev` falló con `num_units_group, tramo 2, 3-4: menos del 5% de las filas`. Las viviendas de 2 a 4 unidades son
+  menos del 5 % incluso juntas, pero suelen ser de inversión y pueden ser informativas. Con `optbinning`, la regla
+  del 5 % actuaba tres veces sobre las categóricas: `cat_cutoff` (que juntó 2 y 3-4 en un grupo "others"), el
+  prebinning (`min_prebin_size`, 5 % por defecto) y `min_bin_size`.
+  - **Regla:** las categóricas ya no pasan por `optbinning`. Se parte de un grupo por categoría; mientras algún grupo
+    no tenga los mínimos de arriba, el de menos eventos (desempate alfabético) se fusiona con el grupo de WoE más
+    cercano (con +0,5 en los recuentos, solo para comparar). Si quedan más de `max_n_bins` grupos, se fusionan los
+    dos de WoE más cercano. `binning_summary.md` anota las variables con categorías fusionadas.
+  - **Por qué no basta con quitar `cat_cutoff`:** el prebinning de `optbinning` seguiría fusionando las categorías de
+    menos del 5 %. Escribir la regla en el código es más corto que neutralizar tres parámetros, y cada fusión se
+    puede explicar y probar.
+  - **Qué se pierde:** nada relevante. Sin forma a priori, la optimización de `optbinning` solo fusiona categorías
+    cuando una restricción lo obliga (fusionar nunca sube el IV), que es justo lo que hace la regla.
+  - `cat_cutoff` desaparece de configs/; `min_bin_size` queda solo para los cortes de las numéricas.
+  - **Las demás categóricas tenían el mismo riesgo:** `occupancy_status` (segunda residencia, unos pocos %),
+    `property_type` (viviendas prefabricadas y cooperativas, ~1 % entre las dos) y `channel` (`T`, sin especificar,
+    pocas filas). `loan_purpose` (compra, refinanciación con y sin cash-out) no debería tenerlo. Son proporciones
+    aproximadas del SFLLD, por confirmar con un recuento agregado del train; con la regla nueva ninguna falla por
+    tamaño, solo se fusionan si no llegan a los eventos. En el segmento en mora (1,3 % de las filas) las fusiones
+    serán más frecuentes.
+  - Tests: B09 (categoría con pocos eventos, fusionada con el WoE más cercano), categoría con < 5 % de las filas y
+    eventos suficientes (conserva su tramo), orden de las fusiones y `max_n_bins`.
 
 ### 56. VIF informativo antes del forward
 **Descartado:** eliminar variables por VIF antes del forward.
@@ -434,6 +463,74 @@ Tomadas con el usuario el 2026-12-21, al planificar la implementación.
   que luego no se eligen.
 - Se publica el VIF de las supervivientes, como diagnóstico. **F4 sigue siendo una restricción**: en el forward se
   descarta la candidata que lleve algún VIF del modelo a ≥ 5 (decisión 44).
+
+## Ajustes tras la primera ejecución en `dev` (2026-12-22)
+
+El usuario revisó `filters_*.csv` de la primera ejecución con datos reales (modo `dev`) y vio que F2 eliminaba
+variables por causas distintas. **Regla común: un PSI alto se trata según su causa, no según el IV de la variable.**
+Ninguno de los tres ajustes se decidió mirando el IV; dos de las variables afectadas tenían IV alto y una lo tenía
+moderado, y la regla habría sido la misma con cualquier IV. Las cifras son agregados de esa ejecución.
+
+### 57. El PSI del DTI se calcula sin las filas de Relief Refinance
+**Descartado:** dejar el tramo RR dentro del PSI; eximir al DTI de F2.
+- **Causa del PSI (0,79):** el tramo de Relief Refinance pesa 0 antes de 2009 y ~30 % en 2010. Ese cambio es del
+  programa (HARP y Relief Refinance empezaron en 2009), no del DTI: el DTI de las RR es nulo por construcción.
+- **Coherente con la decisión 40:** esas filas ya se excluyen del ajuste de los cortes y reciben WoE 0; el efecto del
+  programa lo lleva `is_relief_refinance`. Medir su peso como inestabilidad del DTI sería atribuirle algo que no mide.
+- **Por qué no eximirlo:** el resto de la distribución del DTI sí debe vigilarse; si cambiara, F2 debe verlo.
+- **Implementación:** `filters.psi_by_year` quita las filas de `neutral_flag` antes de calcular el PSI. Se aplica a
+  cualquier variable con una regla neutra; hoy solo el DTI. Test S11.
+
+### 58. `channel` se armoniza en Retail frente a TPO
+**Descartado:** eximir al canal de F2; eliminarlo.
+- **Causa del PSI (1,42 en 2007; IV 0,22):** la categoría T. Según la General User Guide del SFLLD (Release 48,
+  octubre de 2026, p. 6), T es "Third Party Origination - Not Specified": el préstamo viene de terceros, pero el
+  vendedor no dijo si fue Broker o Correspondent. También se usa cuando no consta ni Retail ni terceros. Las notas
+  de versión solo registran que la definición se reescribió en la Release 19 (marzo de 2018, "alinear con las
+  directrices del Single Security"). Ni la guía ni las notas dicen en qué años se usa T.
+- **Evidencia (recuento agregado por cosecha y canal en la tabla interim, ejecutado por el usuario el 2026-12-22).**
+  Solo se documentan rangos y proporciones; el recuento completo no está en el repositorio, porque tiene celdas con
+  menos de 10 préstamos (B y C en 2001-2002):
+
+  | Cosechas | T | B y C | Terceros (B + C + T) |
+  |---|---|---|---|
+  | 1999-2007 | 21.349-29.538 préstamos por cosecha | Casi nulos | 43-59 % (1999-2008) |
+  | 2008 | Transición: conviven T, B y C | | |
+  | 2009-2018 | 0 | B 3.713-8.022; C 12.357-18.649 por cosecha (2009-2025) | 33-43 % |
+  | 2019-2025 | 0 | (igual) | 42-53 % |
+
+  **T se usa hasta 2008 y desaparece desde 2009:** hasta 2008 los vendedores informaban "terceros" sin desglosar, y
+  desde 2009 desglosan Broker y Correspondent. Es un cambio en cómo se informa el canal, no en cómo se originan los
+  préstamos.
+- **Por qué no `channel` sin agrupar:** su categoría T sería una variable de calendario encubierta (T = "originado
+  antes de 2009"), que la decisión 39 prohíbe; de ahí su PSI. Con `channel_group`, la proporción de terceros varía de
+  forma moderada y creíble (43-59 %, 33-43 % y 42-53 % por periodo), como cambia de verdad la mezcla de canales.
+  `channel` pasa a `FORBIDDEN_PREDICTORS` (calendario encubierto), como los tipos y el importe (decisión 45).
+- **Armonización:** `channel_group` = `retail` (R) o `tpo` (B, C y T); el código 9 sigue nulo (Missing). La
+  distinción entre Broker y Correspondent depende de cómo informe cada vendedor, y T existe justo porque a veces no
+  se informa; la de Retail frente a terceros sí es estable. Se deriva al leer, como `num_units_group` (decisión 54),
+  y entra como binaria (decisión 55).
+- **Coste:** se pierde la diferencia entre Broker y Correspondent, que la literatura suele ver como relevante (el
+  Broker tiene menos incentivos a la calidad); antes de 2009 no se puede recuperar.
+- **Limitación:** según la guía, T también se usa cuando no consta ningún canal. Algunos préstamos T anteriores a 2009
+  podrían ser Retail sin informar y quedan en `tpo`; los datos no permiten separarlos.
+- Tests: derivación en `test_pd_sampling.py`; `channel` como candidata da error en la configuración (S10).
+
+### 59. `loan_age_months` y `upb_ratio`, exentas de F2 por composición
+**Descartado:** eliminarlas por F2; redefinirlas.
+- **Causa del PSI (1,72 y 0,56, los dos con el máximo en 2002):** la cartera de 2002-2004 es inmadura (antigüedad
+  media de 17 meses en 2002-03, SPEC §4.7, frente a ~48 desde 2013). La definición de las variables es la misma todos
+  los años: lo que cambia es cuántos préstamos hay en cada tramo. `upb_ratio` hereda el cambio porque el saldo
+  amortizado sigue a la antigüedad.
+- **Por qué no se armoniza ni se corrige la medida:** no hay nada que armonizar; la distribución realmente cambió.
+  F2 está para detectar variables cuyo significado o relación con el riesgo cambia, y aquí no es el caso: la curva de
+  seasoning es la misma.
+- **Igual que `ltv_indexed`, pero sin ser obligatorias:** quedan exentas solo de F2, con el motivo escrito en configs/
+  (`selection.psi_exempt`). Siguen sujetas a F1 y F3, su PSI se publica en `filters_*.csv` y `psi_by_year_*.csv` con
+  la columna `f2_exempt` y un hallazgo en `binning_summary.md`, y el forward decide si entran.
+- **Riesgo:** una variable de composición inestable puede ordenar distinto en el OOT si la cartera envejece; el PSI
+  del score y el Gini por año (§7) lo vigilan.
+- Test S12; la configuración exige un motivo no vacío para cada exención.
 
 ## Detalles fijados al redactar
 

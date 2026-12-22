@@ -22,9 +22,13 @@ from mortgage_stress_test.pd.sampling import (
 )
 
 REPO = Path(__file__).parents[1]
-CONFIG = load_phase2_config(REPO / "configs" / "phase2.yaml")
+# El modo de configs/ es un ajuste de trabajo: los tests fijan el suyo para no depender de él.
+_REAL = load_phase2_config(REPO / "configs" / "phase2.yaml")
+CONFIG = dataclasses.replace(
+    _REAL, sampling=dataclasses.replace(_REAL.sampling, mode="full")
+)
 DEV_CONFIG = dataclasses.replace(
-    CONFIG, sampling=dataclasses.replace(CONFIG.sampling, mode="dev")
+    _REAL, sampling=dataclasses.replace(_REAL.sampling, mode="dev")
 )
 
 
@@ -192,3 +196,46 @@ def test_period_boundaries_are_inclusive():
         "oot_normal",
         "post_oot",
     ]
+
+
+def test_derived_columns_num_units_and_channel():
+    """`num_units_group` agrupa 3 y 4 viviendas; `channel_group` armoniza el canal (decisión 58): R es retail y B, C y
+    T (terceros sin especificar) son tpo. El nulo (código 9 en la capa raw) sigue nulo: irá al Missing."""
+    frame = pl.DataFrame(
+        {
+            "loan_id": [f"L{i}" for i in range(7)],
+            "snapshot_date": [date(2010, 3, 1)] * 7,
+            "num_units": [1, 2, 3, 4, None, 1, 1],
+            "channel": ["R", "B", "C", "T", None, "R", "T"],
+        },
+        schema={
+            "loan_id": pl.String,
+            "snapshot_date": pl.Date,
+            "num_units": pl.Int16,
+            "channel": pl.String,
+        },
+    )
+    connection = duckdb.connect()
+    load_frame(connection, "t", frame)
+    sql = sampled_sql(CONFIG, "t", ["num_units_group", "channel_group"])
+    rows = connection.sql(
+        f"SELECT num_units_group, channel_group FROM ({sql}) ORDER BY loan_id"
+    ).fetchall()
+    assert [r[0] for r in rows] == ["1", "2", "3-4", "3-4", None, "1", "1"]
+    assert [r[1] for r in rows] == [
+        "retail",
+        "tpo",
+        "tpo",
+        "tpo",
+        None,
+        "retail",
+        "tpo",
+    ]
+
+
+def test_only_requested_derived_columns_are_computed():
+    """Sin `channel` en la tabla, pedir solo `num_units_group` funciona: cada derivada necesita su columna."""
+    rows = sample(
+        [(loan_in_bucket(1), date(2010, 3, 1))]
+    )  # el frame de `sample` no tiene `channel`
+    assert rows[0]["split"] == "train"

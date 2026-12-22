@@ -75,13 +75,19 @@ spec: un WoE alto es un tramo seguro. B05 lo comprueba con un caso a mano y con 
 **Cuidado con `transform`.** En la 1.1.0, `transform(x, metric="indices")` asigna los nulos al primer tramo, no al
 `Missing`. Por eso el código del proyecto no usa `transform`: asigna los tramos con los cortes (`splits`, tramos
 `[a, b)`) y calcula los recuentos, el WoE y el IV por su cuenta, y después los compara con la tabla de la librería.
-Además aplica reglas que la librería no conoce: el Missing con pocos eventos usa el WoE del tramo más parecido y las
-binarias no se optimizan (decisión 55).
+Además aplica reglas que la librería no conoce: el Missing con pocos eventos usa el WoE del tramo más parecido, y
+las binarias y las categóricas no se optimizan con la librería (decisión 55).
 
 ## Variables categóricas
 
-Con `dtype="categorical"`, las categorías con menos de `cat_cutoff` (5 %) de las filas se agrupan, y después se
-ordenan por tasa de default. A partir de ahí, el problema es el mismo que en una variable numérica.
+Con `dtype="categorical"`, `optbinning` ordena las categorías por tasa de default y las trata como una variable
+ordenada: el prebinning (con `min_prebin_size`, 5 % por defecto) y el optimizador (con `min_bin_size`) imponen un
+mínimo de filas, y `cat_cutoff` junta en un grupo "others" las de menos de ese porcentaje.
+
+**El proyecto no lo usa para las categóricas** (decisión 55, ampliada el 2026-12-22). Esas reglas de filas
+fusionaban categorías raras pero informativas, como las viviendas de 2-4 unidades. Las categóricas se agrupan en el
+código: un grupo por categoría, y el que no llega a 50 eventos, 50 no eventos y 10 préstamos se fusiona con el grupo
+de WoE más cercano.
 
 ## Qué comprueban nuestros tests
 

@@ -60,13 +60,11 @@ from mortgage_stress_test.pd.filters import (
     SegmentFilters,
     apply_filters,
 )
-from mortgage_stress_test.pd.sampling import DERIVED_COLUMNS, load_rows
+from mortgage_stress_test.pd.sampling import DERIVED_COLUMNS, DERIVED_FROM, load_rows
 
 TRAINING_VARIANT = "main"
 SEGMENTS = ("current", "delinquent")
 DEV_DIR = "dev"
-# Columnas de la tabla de variables de las que se derivan las de DERIVED_COLUMNS.
-DERIVED_FROM = {"num_units_group": "num_units"}
 KEY_COLUMNS = ("loan_id", "snapshot_date", "default_12m", "segment")
 DECIMALS = 6  # redondeo de IV, WoE, PSI, ρ y VIF en los CSV: legibles y estables entre máquinas
 SUMMARY_NAME = "binning_summary.md"
@@ -223,7 +221,7 @@ def binning_table(binning: SegmentBinning) -> Table:
 def filters_table(filters: SegmentFilters) -> Table:
     header = (
         "variable", "kind", "trend", "forced", "iv", "max_psi", "max_psi_year", "max_abs_corr", "max_corr_with",
-        "vif", "f1_iv", "f2_psi", "f3_corr", "status", "finding",
+        "vif", "f1_iv", "f2_psi", "f2_exempt", "f3_corr", "status", "finding",
     )  # fmt: skip
     rows = [
         (
@@ -239,6 +237,7 @@ def filters_table(filters: SegmentFilters) -> Table:
             _round(v.vif),
             v.f1,
             v.f2,
+            v.psi_exempt,
             v.f3,
             v.status,
             v.finding,
@@ -298,6 +297,9 @@ def summary_markdown(report: TrainReport, config: Phase2Config) -> str:
         f"proporciones); F3 |ρ de Spearman| ≤ {s.max_abs_corr}, voraz: obligatorias primero y después por IV. "
         f"VIF informativo (decisión 56; el límite {s.max_vif} se aplica en el forward). Obligatorias: "
         + ", ".join(f"`{v}`" for v in s.forced_variables)
+        + ". Exentas de F2 por composición de la cartera (decisión 59; su PSI se publica): "
+        + (", ".join(f"`{v}`" for v in s.psi_exempt) or "ninguna")
+        + ". El PSI del DTI excluye las Relief Refinance (decisión 57)"
         + ".",
         "",
     ]
@@ -353,7 +355,15 @@ def summary_markdown(report: TrainReport, config: Phase2Config) -> str:
             f"{vb.name}: el solver terminó con estado {vb.status} (solución válida, quizá no óptima)"
             for vb in b.variables.values()
             if vb.status
-            not in ("OPTIMAL", "binary", "binary_merged", "constant", "all_missing")
+            not in (
+                "OPTIMAL",
+                "binary",
+                "binary_merged",
+                "categories",
+                "grouped",
+                "constant",
+                "all_missing",
+            )
         ]
         findings += [
             f"{vb.name}: {bin_.note}"
@@ -365,6 +375,12 @@ def summary_markdown(report: TrainReport, config: Phase2Config) -> str:
             f"{vb.name}: binaria con una categoría sin los mínimos de la decisión 55; tramo único, IV 0"
             for vb in b.variables.values()
             if vb.status == "binary_merged"
+        ]
+        findings += [
+            f"{vb.name}: categorías fusionadas por los mínimos de la decisión 55 (o por max_n_bins); grupos: "
+            + " | ".join(bin_.label for bin_ in vb.regular)
+            for vb in b.variables.values()
+            if vb.status == "grouped"
         ]
         lines += ["### Hallazgos", ""]
         lines += [f"- {x}" for x in findings] if findings else ["Ninguno."]

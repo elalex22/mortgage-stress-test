@@ -14,6 +14,7 @@ import polars as pl
 import pytest
 from fixtures.pd_binning import (
     binary_flag,
+    categorical_exact,
     categorical_with_rare,
     dti_with_relief_refinance,
     frame,
@@ -245,11 +246,61 @@ def test_b08_null_dti_without_relief_refinance_is_its_own_category():
 # --- Categóricas, binarias y Missing (B09 y decisión 55) ------------------------------------------------------------
 
 
-def test_b09_category_with_2_percent_is_grouped():
-    variable = fit(categorical_with_rare(), "occupancy_status", "categorical", None)
-    group = next(g for g in variable.groups if "X" in g)
-    assert len(group) > 1  # X (2 %) no tiene tramo propio
-    assert sorted(c for g in variable.groups for c in g) == ["I", "P", "S", "X"]
+def categorical(counts: dict[str, tuple[int, int]], params=None):
+    data = categorical_exact(counts)
+    return fit_variable(data, "num_units_group", "categorical", None, params or PARAMS)
+
+
+def test_rare_categories_with_enough_events_keep_their_own_bins():
+    """El caso de num_units_group (decisión 55): 2 viviendas (3 % de las filas) y 3-4 (2 %) están por debajo del 5 %,
+    pero tienen eventos de sobra. Cada una conserva su tramo y su WoE propio; el 5 % solo rige las numéricas."""
+    variable = categorical({"1": (9_500, 475), "2": (300, 90), "3-4": (200, 80)})
+    assert variable.status == "categories"
+    assert variable.groups == (
+        ("1",),
+        ("2",),
+        ("3-4",),
+    )  # orden: tasa creciente (5 %, 30 %, 40 %)
+    rows = [b.rows for b in variable.regular]
+    assert rows == [9_500, 300, 200] and max(rows[1:]) < 0.05 * sum(rows)
+    assert variable.iv > 0.02
+
+
+def test_b09_rare_category_without_enough_events_merges_with_the_nearest_woe():
+    """S tiene 24 eventos (< 50): se fusiona con el grupo de WoE más cercano. Su tasa (6 %) está más cerca de la de P
+    (5 %) que de la de I (12 %), así que va con P. I tampoco llega al 5 % de las filas, pero tiene 96 eventos."""
+    variable = categorical({"P": (8_000, 400), "I": (800, 96), "S": (400, 24)})
+    assert variable.status == "grouped"
+    assert variable.groups == (("P", "S"), ("I",))
+    merged = variable.regular[0]
+    assert (merged.rows, merged.events) == (8_400, 424)
+
+
+def test_merging_is_by_smoothed_woe_and_starts_with_the_fewest_events():
+    """Dos grupos sin mínimos: primero se fusiona el de menos eventos (B, 10) con el de WoE más cercano (C, 40 eventos,
+    tampoco llega). El grupo B+C ya tiene 50 eventos y no eventos: se queda. A, con 5 %, no se toca."""
+    variable = categorical({"A": (8_000, 400), "B": (100, 10), "C": (400, 40)})
+    assert variable.groups == (("A",), ("B", "C"))
+    totals = {"ne": 8_000 - 400 + 90 + 360, "e": 450}
+    smoothed = {
+        k: math.log(((r - e + 0.5) / totals["ne"]) / ((e + 0.5) / totals["e"]))
+        for k, (r, e) in {"A": (8_000, 400), "B": (100, 10), "C": (400, 40)}.items()
+    }
+    assert abs(smoothed["B"] - smoothed["C"]) < abs(smoothed["B"] - smoothed["A"])
+
+
+def test_categories_above_max_n_bins_merge_the_closest_woe():
+    params = replace(PARAMS, max_n_bins=2)
+    variable = categorical(
+        {"A": (4_000, 200), "B": (4_000, 220), "C": (2_000, 600)}, params
+    )
+    assert variable.groups == (("A", "B"), ("C",))
+
+
+def test_category_failing_everything_leaves_a_single_bin():
+    variable = categorical({"A": (400, 20), "B": (400, 30)})
+    assert variable.groups == (("A", "B"),)
+    assert variable.iv == 0
 
 
 def test_categorical_unseen_category_gets_woe_0():

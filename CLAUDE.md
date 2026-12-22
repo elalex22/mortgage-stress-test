@@ -26,8 +26,8 @@ Estamos en la Fase 2 (Fase 1 cerrada en v0.1-fase1). Proyecto de portfolio orien
 # Decisiones de negocio
 - Definición de default, ventana y exclusiones: docs/SPEC.md §Default. No cambiarlas sin actualizar SPEC.md y los tests.
 - Códigos "no disponible" -> NULL en la capa tipada, nunca en la raw. Son PROPIOS DE CADA COLUMNA (docs/SPEC.md §2): nunca aplicar una lista global.
-- Modelo de PD: docs/SPEC_fase2.md; el porqué, en docs/decisions/0002-modelo-pd.md (decisiones 31-56). No cambiarlo sin actualizar los dos y los tests.
-- Nunca variables de calendario (snapshot_date, vintage) como predictores, ni las que lo encubren: orig_interest_rate, current_interest_rate y orig_upb (decisión 45; FORBIDDEN_PREDICTORS en pd/config.py). Las formas del binning se fijan a priori en configs/, nunca mirando los datos. ltv_indexed es obligatoria: si es redundante con orig_ltv, sale orig_ltv.
+- Modelo de PD: docs/SPEC_fase2.md; el porqué, en docs/decisions/0002-modelo-pd.md (decisiones 31-59). No cambiarlo sin actualizar los dos y los tests.
+- Nunca variables de calendario (snapshot_date, vintage) como predictores, ni las que lo encubren: orig_interest_rate, current_interest_rate y orig_upb (decisión 45) y channel sin agrupar, cuya T solo existe hasta la cosecha 2008 (decisión 58; se usa channel_group). Lista en FORBIDDEN_PREDICTORS de pd/config.py. Las formas del binning se fijan a priori en configs/, nunca mirando los datos. ltv_indexed es obligatoria: si es redundante con orig_ltv, sale orig_ltv.
 - El satélite de la Fase 3 se estima sobre el O/E por trimestre, no sobre la tasa bruta (decisión 53: el HPI ya está en la PD vía ltv_indexed).
 - Clave de FRED solo en .env (FRED_API_KEY); nunca en código, logs ni ficheros.
 
@@ -37,6 +37,7 @@ Estamos en la Fase 2 (Fase 1 cerrada en v0.1-fase1). Proyecto de portfolio orien
 - 'RA' en delinquency = adquisición REO (cuenta como default); 'XX' = no disponible. '09' y '99' son meses de mora reales, NO nulos.
 - Loan Age se reinicia al modificar el préstamo: calcular la antigüedad desde First Payment Date.
 - HARP Indicator = 'Y' significa Relief Refinance; es HARP solo si además el LTV original > 80.
+- Channel 'T' = "Third Party Origination - Not Specified" (terceros sin decir si Broker o Correspondent; también canal desconocido). Solo existe hasta la cosecha 2008; desde 2009 se desglosan B y C. Se armoniza en channel_group: retail (R) frente a tpo (B, C, T) (decisión 58).
 
 # Forma de trabajar
 - Responder en español y explicar el porqué de las decisiones de diseño.

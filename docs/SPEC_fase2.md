@@ -226,7 +226,10 @@ hash_bucket = int(sha256(loan_id en UTF-8).hexdigest()[:8], 16) mod 100
   `post_oot`;
 - `split`: en el desarrollo, `train`, `calibration`, `test` o `unused` según el bucket y el modo; en el OOT,
   `oot_moratorium` u `oot_normal` con todos los buckets; en el resto, `unused`;
-- `num_units_group` (`1`, `2`, `3-4`), derivada de `num_units`.
+- `num_units_group` (`1`, `2`, `3-4`), derivada de `num_units`;
+- `channel_group` (`retail` = R; `tpo` = B, C y T), derivada de `channel` (decisión 58).
+
+Solo se derivan las columnas que se piden, porque cada una necesita su columna de origen.
 
 Así `split` siempre corresponde al `sampling.mode` con el que se ejecuta, y cambiar de modo no obliga a rehacer
 `pd.features`. Se guardarán en `pd_scores` (§8.2).
@@ -307,7 +310,8 @@ datos.
 | `upb_ratio` | numérica | creciente | A igual antigüedad, ratio bajo = amortizó de más; > 1 = mora capitalizada |
 | `loan_age_months` | numérica | **pico** | Curva de seasoning. Única excepción a la monotonía |
 | `num_units_group` | categórica | — | 1, 2, 3-4; derivada al leer (§3.1) |
-| `occupancy_status`, `property_type`, `loan_purpose`, `channel` | categóricas | — | `optbinning` agrupa las categorías |
+| `occupancy_status`, `property_type`, `loan_purpose` | categóricas | — | Agrupación por eventos (§4.3, decisión 55) |
+| `channel_group` | binaria | — | Retail (R) frente a terceros (B, C y T), derivada al leer. Sustituye a `channel`, cuya categoría T cambia de peso por cómo se informa el canal (decisión 58) |
 | `num_borrowers_group` | binaria | — | 1 / 2+ (SPEC §2.6) |
 | `first_time_homebuyer` | binaria | — | |
 | `is_relief_refinance` | binaria | — | |
@@ -319,7 +323,7 @@ La referencia del pico de `loan_age_months` es la curva SDA (*Standard Default A
 mes 30, plana hasta el 60, baja después. **Pendiente de contrastar** con el documento original.
 
 En configs/ las numéricas van en `binning.trends`, las categóricas en `binning.categorical` y las binarias en
-`binning.binary`: las binarias no se optimizan (un tramo por valor, §4.3).
+`binning.binary`. Ni las categóricas ni las binarias pasan por la optimización de `optbinning` (§4.3).
 
 **Fuera de la lista:** `vantage_score` (vacío, decisión 20), `msa` (cobertura parcial, decisión 21), `is_harp`
 (es `is_relief_refinance` con LTV > 80, redundante), `eltv` (solo contraste, decisión 37),
@@ -335,7 +339,8 @@ de §4.1 y cinco numéricas excluidas al fijar las formas (decisión 45):
 | `remaining_months` | **Redundante:** `plazo − antigüedad + extensión`, combinación de `orig_loan_term`, `loan_age_months` e `is_modified` sin dirección única |
 
 Las tres primeras están en la lista de columnas prohibidas del código (`FORBIDDEN_PREDICTORS`, como las de §4.1): la
-configuración falla si aparecen como candidatas.
+configuración falla si aparecen como candidatas. También lo está `channel` (decisión 58): su categoría T solo existe
+en las cosechas hasta 2008; se usa `channel_group`.
 
 **Monotonía (decisión 45).** La forma de cada variable numérica es **obligatoria** y está fijada antes de mirar los
 datos (`monotonic_trend` de `optbinning`: `ascending`, `descending`, `peak`). Las formas viven en configs/; la única
@@ -364,12 +369,13 @@ media baja. La forma creciente obligatoria es correcta; si el binning necesita f
 | `orig_dti` | Nulo sin Relief Refinance | Categoría propia (`Missing` de `optbinning`), con su WoE |
 | `in_forbearance` | Nulo (snapshots anteriores a 2014) | `in_forbearance_model = false`. Una categoría "no informado" sería una dummy de "antes de 2014" (decisión 41) |
 | `ltv_indexed`, `sato`, `judicial_state`, `classic_fico`, resto | Nulo | Categoría propia `Missing` si tiene ≥ 50 eventos, ≥ 50 no eventos y ≥ 10 préstamos distintos (decisión 55). Si no, usa el WoE del tramo regular con el WoE más cercano al suyo (calculado con +0,5 en los recuentos solo para elegirlo), y se documenta |
-| Categóricas | Categoría con < 5 % de las filas | Se agrupa con otras (`cat_cutoff` de `optbinning`) |
+| Categóricas | Cualquiera | Sin `optbinning`: un grupo por categoría. Mientras algún grupo no tenga ≥ 50 eventos, ≥ 50 no eventos y ≥ 10 préstamos distintos, el de menos eventos se fusiona con el grupo de WoE más cercano (WoE con +0,5 en los recuentos, solo para comparar). Si quedan más de `max_n_bins` grupos, se fusionan los dos de WoE más cercano. Una categoría rara con eventos suficientes conserva su tramo. Las fusiones se anotan en `binning_summary.md` (decisión 55) |
 | Binarias | Cualquiera | Sin optimización: un tramo por valor si cada uno cumple los mínimos del Missing; si no, un único tramo (IV 0, cae en F1) |
 | Todas | Valor no visto al ajustar (categoría nueva, o nulo sin `Missing`) | WoE 0 (neutro) |
 
-El 5 % de las filas (`min_bin_size`) solo rige los tramos que optimiza `optbinning`: lo que estabiliza un WoE son los
-eventos, no la fracción de filas.
+El 5 % de las filas (`min_bin_size`) solo rige los cortes de las variables numéricas: lo que estabiliza un WoE son
+los eventos, no la fracción de filas, y categorías raras como las viviendas de 2-4 unidades (casi siempre de
+inversión) pueden ser muy informativas.
 
 **Nunca se imputa con la media ni con la mediana.**
 
@@ -380,7 +386,7 @@ Se aplican por segmento, sobre los buckets `train` del desarrollo, en este orden
 | # | Filtro | Regla |
 |---|---|---|
 | F1 | Poder predictivo | IV ≥ 0,02 |
-| F2 | Estabilidad | PSI de la distribución por tramos de cada año del desarrollo frente al desarrollo completo: máximo < 0,25 |
+| F2 | Estabilidad | PSI de la distribución por tramos de cada año del desarrollo frente al desarrollo completo: máximo < 0,25. Sin las filas con WoE 0 por construcción (Relief Refinance en el DTI, decisión 57). No elimina las variables de `psi_exempt` (decisión 59) |
 | F3 | Correlación | Si \|ρ de Spearman\| entre los WoE de dos variables > 0,7, se queda la de mayor IV |
 | F4 | Colinealidad | En el modelo final, VIF < 5 para todas las variables. Antes del forward, el VIF de las supervivientes de F1-F3 solo se informa (decisión 56) |
 | F5 | Signo | Todos los coeficientes sobre el WoE son negativos (un WoE alto es un tramo seguro, §4.2) |
@@ -397,6 +403,17 @@ Se aplican por segmento, sobre los buckets `train` del desarrollo, en este orden
   excepción a "se queda la de mayor IV" solo existe para las variables de `forced_variables` (decisión 43).
 - Como `ltv_indexed` lleva el efecto del precio de la vivienda dentro de la PD, el satélite de la Fase 3 no puede
   estimarse sobre la tasa de default bruta (§12).
+- **Un PSI alto se trata según su causa, nunca según el IV** (decisiones 57-59, tras la primera ejecución en `dev`):
+  - **El PSI mide algo que no es la variable:** se corrige la medida. El PSI del DTI excluye las filas de Relief
+    Refinance, cuyo peso sigue al programa (0 antes de 2009, ~30 % en 2010), no al DTI (decisión 57).
+  - **Cambio de definición o de cómo se informa:** se armoniza la variable. `channel` pasa a `channel_group`: la
+    categoría T ("TPO Not Specified") se usa en las cosechas hasta 2008 y desaparece desde 2009, cuando se desglosan
+    Broker y Correspondent, así que `channel` sin agrupar sería calendario encubierto (decisión 58).
+  - **Cambio de composición de la cartera**, con la variable definida igual todos los años: exenta de F2
+    (`selection.psi_exempt`, con el motivo). Son `loan_age_months` y `upb_ratio`: la cartera es joven en 2002-2004
+    (antigüedad media de 17 meses frente a ~48 desde 2013). Su PSI se sigue publicando y el forward decide si entran
+    (decisión 59).
+  - **Cambio de la relación con el riesgo o de la población** sin explicación: F2 la elimina, como hasta ahora.
 - **F3 es voraz:** primero las obligatorias y después por IV de mayor a menor; una variable se queda si
   |ρ| ≤ 0,7 con todas las ya aceptadas. ρ es el Spearman de los WoE (Pearson de los rangos medios). F2 usa un suelo
   de 0,0001 en las proporciones de cada tramo.
@@ -440,9 +457,8 @@ Stage 2. En `main`, el segmento en mora incluye préstamos con 3+ meses de mora 
 | `monotonic_trend` | La forma de §4.2 |
 | `max_n_prebins` | 20 |
 | `max_n_bins` | 8 |
-| `min_bin_size` | 0,05 (5 % de las filas) |
-| `min_bin_n_event` | 50 eventos |
-| `cat_cutoff` | 0,05 |
+| `min_bin_size` | 0,05 (5 % de las filas), solo en las numéricas |
+| `min_bin_n_event` | 50 eventos (y 50 no eventos); también en el Missing, las binarias y los grupos categóricos (decisión 55) |
 | Mínimo de préstamos distintos por tramo | 10 (regla de celdas pequeñas, SPEC §5.3); con los mínimos anteriores se cumple siempre, y se comprueba |
 
 `docs/optbinning_cortes.md` explica cómo elige `optbinning` los cortes.
@@ -713,16 +729,15 @@ binning:
   max_n_bins: 8
   min_bin_size: 0.05
   min_bin_n_event: 50
-  cat_cutoff: 0.05
   trends:                                # forma de la tasa de default (§4.2): las 13 numéricas
     classic_fico: descending
     orig_ltv: ascending
     # ... (orig_cltv, ltv_indexed, orig_dti, sato, orig_loan_term, mi_pct, delinquency_months,
     #      max_delinquency_12m, months_delinquent_12m, upb_ratio: ascending)
     loan_age_months: peak                # única excepción a la monotonía
-  categorical: [num_units_group, occupancy_status, property_type, loan_purpose, channel]
+  categorical: [num_units_group, occupancy_status, property_type, loan_purpose]
   binary: [num_borrowers_group, first_time_homebuyer, is_relief_refinance, judicial_state, is_modified,
-           in_forbearance_model]
+           in_forbearance_model, channel_group]
 
 selection:
   min_iv: 0.02
@@ -733,6 +748,9 @@ selection:
   min_gini_gain_pp: 0.5
   max_variables: 15
   forced_variables: [ltv_indexed]
+  psi_exempt:                            # exentas de F2, con el motivo (decisión 59); el PSI se publica
+    loan_age_months: "composición: cartera inmadura en 2002-2004 ..."
+    upb_ratio: "composición: ..."
 
 challenger:
   seed: 42
@@ -849,7 +867,7 @@ Verifican los **resultados** de `optbinning` con datos sintéticos (decisión 47
 | B06 | IV recalculado a mano | Coincide con el de `optbinning` |
 | B07 | DTI de una Relief Refinance | WoE = 0 al transformar; esas filas no cambian los cortes del DTI |
 | B08 | DTI nulo sin Relief Refinance | Categoría propia con WoE distinto de 0 |
-| B09 | Categoría con 2 % de las filas | Agrupada con otras |
+| B09 | Categoría con < 50 eventos | Fusionada con el grupo de WoE más cercano; una categoría con < 5 % de las filas pero ≥ 50 eventos conserva su tramo |
 | B10 | Binning de un fold | Usa solo el train de ese fold |
 
 Además: signo de `optbinning` invertido (simulado) → se detecta y el WoE publicado no cambia; Missing con pocos
@@ -871,6 +889,8 @@ no vistos → WoE 0; < 10 préstamos en un tramo → error.
 | S08 | Datos con 3 variables útiles y 5 de ruido | El forward elige las 3 y para por mejora < 0,5 pp |
 | S09 | 20 variables útiles | Para en 15 |
 | S10 | `vintage`, `snapshot_date`, `default_12m`, `orig_interest_rate` u `orig_upb` entre las candidatas | Error |
+| S11 | DTI con las Relief Refinance pasando del 0 % al 30 % y el resto del DTI estable | PSI 0 sin las RR (> 0,25 con ellas) |
+| S12 | Variable de `psi_exempt` con PSI 0,3 | No cae por F2; su PSI, el año y el motivo se publican. Con IV bajo cae por F1 |
 
 Además: Spearman con empates calculado a mano; VIF a mano con 3 variables (frente a `1 / (1 − R²)`); PSI con un
 tramo vacío (suelo); filtros de punta a punta con el binning real. S06-S09 llegan con el forward.

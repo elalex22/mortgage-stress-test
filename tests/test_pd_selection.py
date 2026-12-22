@@ -277,3 +277,94 @@ def test_filters_end_to_end_with_the_real_binning():
         min(range(2003, 2011)),
         max(range(2003, 2011)),
     )
+
+
+# --- Ajustes tras la primera ejecución en dev (decisiones 57 y 59) ----------------------------------------------
+
+
+def dti_binning(neutral: bool) -> VariableBinning:
+    bins = (
+        Bin("(-inf, 30)", "regular", 0, 0, 0, 0.5, 0.05),
+        Bin("[30, inf)", "regular", 0, 0, 0, -0.5, 0.05),
+        Bin("Relief Refinance (WoE 0)", "relief_refinance", 0, 0, 0, 0.0, 0.0),
+    )
+    return VariableBinning(
+        "orig_dti",
+        "numeric",
+        "ascending",
+        bins,
+        splits=(30.0,),
+        neutral_flag="is_relief_refinance" if neutral else None,
+    )
+
+
+def relief_refinance_wave() -> pl.DataFrame:
+    """El DTI se reparte igual todos los años; las Relief Refinance (DTI nulo) son el 0 % hasta 2009 y el 30 % desde
+    2010, como el programa en los datos reales."""
+    dates, dti, rr = [], [], []
+    for year in YEARS:
+        n_rr = 300 if year >= 2010 else 0
+        dates += [date(year, 6, 1)] * 1_000
+        rr += [True] * n_rr + [False] * (1_000 - n_rr)
+        rest = 1_000 - n_rr
+        dti += [None] * n_rr + [20.0] * (rest // 2) + [40.0] * (rest - rest // 2)
+    return pl.DataFrame(
+        {"snapshot_date": dates, "orig_dti": dti, "is_relief_refinance": rr}
+    )
+
+
+def test_dti_psi_excludes_relief_refinance_rows():
+    """Decisión 57: el programa cambia el peso de las RR, no el DTI. Sin las filas RR, el PSI del DTI es 0; con ellas
+    (lo que pasaba antes) superaría el 0,25 desde 2010."""
+    data = relief_refinance_wave()
+    with_rr = psi_by_year(dti_binning(neutral=False), data)
+    without_rr = psi_by_year(dti_binning(neutral=True), data)
+    assert max(with_rr.values()) > 0.25
+    assert max(without_rr.values()) == pytest.approx(0.0, abs=1e-12)
+
+
+def test_dti_with_relief_refinance_passes_f2():
+    data = relief_refinance_wave()
+    result = apply_filters(segment(dti_binning(neutral=True)), data, no_forced())
+    assert result.variables["orig_dti"].f2
+
+
+def test_psi_exempt_variable_is_not_out_by_f2_and_keeps_its_psi():
+    """Decisión 59: un PSI de composición no saca la variable; el informe sigue mostrando su PSI, si lo habría pasado
+    y el motivo. La exención no depende del IV: la misma variable con IV bajo cae igual por F1."""
+    data = pl.DataFrame(
+        {
+            "snapshot_date": snapshot_dates(1_000),
+            "loan_age_months": two_categories({2005: 0.22}),
+        }
+    )
+    selection = replace(
+        no_forced(), psi_exempt={"loan_age_months": "composición de la cartera"}
+    )
+    result = apply_filters(
+        segment(variable("loan_age_months", ["A", "B"], 0.3)), data, selection
+    )
+    v = result.variables["loan_age_months"]
+    assert (v.f2, v.psi_exempt, v.status) == (False, True, CANDIDATE)
+    assert v.max_psi == pytest.approx(0.29, abs=0.01) and v.max_psi_year == 2005
+    assert "exenta de F2" in v.finding and "composición de la cartera" in v.finding
+    assert result.correlated == (
+        "loan_age_months",
+    )  # entra en F3 como cualquier candidata
+
+    weak = apply_filters(
+        segment(variable("loan_age_months", ["A", "B"], 0.01)), data, selection
+    )
+    assert weak.variables["loan_age_months"].status == OUT_F1
+
+
+def test_variable_not_exempt_still_falls_by_f2():
+    data = pl.DataFrame(
+        {"snapshot_date": snapshot_dates(1_000), "drift": two_categories({2005: 0.22})}
+    )
+    selection = replace(no_forced(), psi_exempt={"loan_age_months": "composición"})
+    result = apply_filters(segment(variable("drift", ["A", "B"], 0.3)), data, selection)
+    assert (result.variables["drift"].status, result.variables["drift"].psi_exempt) == (
+        OUT_F2,
+        False,
+    )

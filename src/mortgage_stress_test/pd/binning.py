@@ -2,7 +2,7 @@
 y 55).
 
 **Qué hace `optbinning` y qué hacemos nosotros.** `optbinning` solo decide los CORTES de las variables numéricas
-(con la forma de la tasa de default fijada en configs/) y cómo se AGRUPAN las categorías. Los recuentos, el WoE y el
+(con la forma de la tasa de default fijada en configs/). Las categorías se agrupan aquí (decisión 55). Los recuentos, el WoE y el
 IV se calculan aquí, a partir de la asignación de cada fila a su tramo, por tres motivos:
 1. Hay reglas que `optbinning` no conoce: el Missing con pocos eventos toma el WoE del tramo más parecido, las
    binarias no se optimizan, el DTI de las Relief Refinance vale 0 y cada tramo necesita 10 préstamos distintos.
@@ -14,11 +14,16 @@ IV se calculan aquí, a partir de la asignación de cada fila a su tramo, por tr
 **Convención (§4.2):** `WoE = ln(%no eventos del tramo / %eventos del tramo)`. Un WoE alto es un tramo seguro, y
 `IV = Σ (%no eventos − %eventos) × WoE`.
 
-**Tramos que no optimiza `optbinning` (decisión 55):** el Missing y cada categoría de una binaria tienen tramo propio
-si llegan a `min_bin_n_event` eventos, otros tantos no eventos y 10 préstamos distintos. Si no, una binaria fusiona
-sus dos categorías y el Missing usa el WoE del tramo regular con el WoE más cercano al suyo (calculado con +0,5 en
-los recuentos, para que esté definido aunque no tenga eventos). El 5 % de filas solo rige los tramos optimizados:
-lo que estabiliza un WoE son los eventos, no la fracción de filas.
+**Tramos que no optimiza `optbinning` (decisión 55):** el Missing, cada categoría de una binaria y cada grupo de una
+categórica tienen tramo propio si llegan a `min_bin_n_event` eventos, otros tantos no eventos y 10 préstamos
+distintos. Si no:
+- una categórica fusiona el grupo que no los cumple (empezando por el de menos eventos) con el grupo de WoE más
+  cercano, hasta que todos los cumplan; si quedan más de `max_n_bins` grupos, se fusionan los dos de WoE más cercano;
+- una binaria fusiona sus dos categorías;
+- el Missing usa el WoE del tramo regular con el WoE más cercano al suyo.
+Para comparar WoE se usan los recuentos con +0,5, que lo definen aunque un grupo no tenga eventos. El 5 % de filas
+solo rige los cortes de las numéricas: lo que estabiliza un WoE son los eventos, no la fracción de filas, y las
+categorías raras (2-4 viviendas, segunda residencia...) pueden ser muy informativas.
 """
 
 import math
@@ -281,7 +286,7 @@ def fit_variable(
         )
     elif kind == "categorical":
         regular_index, missing, labels, splits, groups, status, table = (
-            _fit_categorical(frame, name, y, params)
+            _fit_categorical(frame, name, y, loans, params)
         )
     elif kind == "binary":
         regular_index, missing, labels, splits, groups, status, table = _fit_binary(
@@ -434,7 +439,6 @@ def _optbinning(
         min_bin_n_event=params.min_bin_n_event,
         # El WoE es un cociente: los no eventos también necesitan recuentos (en la práctica no limita nada).
         min_bin_n_nonevent=params.min_bin_n_event,
-        cat_cutoff=params.cat_cutoff if dtype == "categorical" else None,
     )
 
 
@@ -473,7 +477,77 @@ def _fit_numeric(frame, name, trend, y, params):
     )
 
 
-def _fit_categorical(frame, name, y, params):
+def _smoothed_woe(c: _Counts, total_non_events: int, total_events: int) -> float:
+    """WoE con +0,5 en los recuentos: solo sirve para COMPARAR grupos (definido aunque no tengan eventos)."""
+    return woe(c.non_events + 0.5, c.events + 0.5, total_non_events, total_events)
+
+
+def group_categories(
+    values: Sequence[str | None],
+    y: np.ndarray,
+    loans: np.ndarray,
+    params: BinningConfig,
+) -> tuple[tuple[str, ...], ...]:
+    """Grupos de categorías con la regla de la decisión 55. Empieza con un grupo por categoría y:
+    1. mientras algún grupo no tenga los mínimos (eventos, no eventos y préstamos), fusiona el que tenga menos eventos
+       (desempate: el primero en orden alfabético) con el grupo de WoE más cercano;
+    2. mientras haya más de `max_n_bins` grupos, fusiona los dos de WoE más cercano.
+    Devuelve los grupos ordenados por tasa de default creciente (como `optbinning`), cada uno con sus categorías en
+    orden alfabético. Los nulos no participan: van al Missing.
+    """
+    present = sorted({v for v in values if v is not None})
+    groups: list[tuple[str, ...]] = [(c,) for c in present]
+    total_events = int(y.sum())
+    total_non_events = len(y) - total_events
+
+    def counts() -> list[_Counts]:
+        lookup = {cat: i for i, g in enumerate(groups) for cat in g}
+        index = np.array(
+            [lookup.get(v, -1) if v is not None else -1 for v in values], dtype=np.int64
+        )
+        return _counts_by_index(index, y, loans, len(groups))
+
+    def merge(i: int, j: int) -> None:
+        merged = tuple(sorted(groups[i] + groups[j]))
+        for k in sorted((i, j), reverse=True):
+            del groups[k]
+        groups.append(merged)
+        groups.sort()
+
+    while len(groups) > 1:
+        c = counts()
+        failing = [
+            i
+            for i in range(len(groups))
+            if not _own_bin_allowed(c[i], params.min_bin_n_event)
+        ]
+        if not failing:
+            break
+        worst = min(failing, key=lambda i: (c[i].events, groups[i]))
+        w = [_smoothed_woe(x, total_non_events, total_events) for x in c]
+        nearest = min(
+            (i for i in range(len(groups)) if i != worst),
+            key=lambda i: (abs(w[i] - w[worst]), groups[i]),
+        )
+        merge(worst, nearest)
+    while len(groups) > params.max_n_bins:
+        c = counts()
+        w = [_smoothed_woe(x, total_non_events, total_events) for x in c]
+        pairs = [(i, j) for i in range(len(groups)) for j in range(i + 1, len(groups))]
+        i, j = min(
+            pairs, key=lambda p: (abs(w[p[0]] - w[p[1]]), groups[p[0]], groups[p[1]])
+        )
+        merge(i, j)
+    c = counts()
+    order = sorted(
+        range(len(groups)),
+        key=lambda i: (c[i].events / c[i].rows if c[i].rows else 0.0, groups[i]),
+    )
+    return tuple(groups[i] for i in order)
+
+
+def _fit_categorical(frame, name, y, loans, params):
+    """Grupos propios (decisión 55): sin optbinning, que impondría el 5 % de filas en el prebinning y en `cat_cutoff`."""
     values = _categories(frame, name)
     missing = np.array([v is None for v in values], dtype=bool)
     present = sorted({v for v in values if v is not None})
@@ -482,24 +556,11 @@ def _fit_categorical(frame, name, y, params):
         groups = (tuple(present),) if present else ()
         index = np.zeros(len(values), dtype=np.int64)
         return index, missing, [", ".join(g) for g in groups], (), groups, status, None
-    binning = _optbinning(params, name, "categorical", None)
-    binning.fit(np.array(values, dtype=object), y)
-    groups = tuple(tuple(sorted(str(v) for v in group)) for group in binning.splits)
+    groups = group_categories(values, y, loans, params)
     lookup = {cat: i for i, group in enumerate(groups) for cat in group}
-    if unassigned := [v for v in present if v not in lookup]:
-        raise BinningError(
-            f"{name}: optbinning no asignó {len(unassigned)} categorías a ningún tramo"
-        )
     index = np.array([lookup.get(v, 0) for v in values], dtype=np.int64)
-    return (
-        index,
-        missing,
-        [", ".join(g) for g in groups],
-        (),
-        groups,
-        binning.status,
-        _table(binning),
-    )
+    status = "grouped" if len(groups) < len(present) else "categories"
+    return index, missing, [", ".join(g) for g in groups], (), groups, status, None
 
 
 def _fit_binary(frame, name, y, loans, params):
@@ -590,7 +651,7 @@ def check_binning(
     if len(regular) > 1:
         min_rows = math.ceil(params.min_bin_size * n_fit_rows)
         for b in regular:
-            if binning.kind != "binary" and b.rows < min_rows:
+            if binning.kind == "numeric" and b.rows < min_rows:
                 raise BinningError(
                     f"{binning.name}, tramo {b.label}: menos del {params.min_bin_size:.0%} de las filas"
                 )

@@ -4,7 +4,10 @@ Se aplican por segmento sobre el train del desarrollo, con los tramos de `binnin
 
 - **F1, poder predictivo:** IV ≥ `min_iv`.
 - **F2, estabilidad:** PSI de la distribución por tramos de cada año frente al desarrollo completo; el máximo debe ser
-  menor que `max_psi`. Los tramos Missing y Relief Refinance cuentan como uno más.
+  menor que `max_psi`. El Missing cuenta como un tramo más. Las filas con WoE 0 por construcción (el DTI de las Relief
+  Refinance, decisión 40) no entran en el PSI de esa variable (decisión 57): su peso cambia con el programa, no con
+  la variable. Las variables de `psi_exempt` no pueden caer por F2 (decisión 59): su PSI es de composición de la
+  cartera, no de definición; se calcula y se publica igual.
 - **F3, correlación:** Spearman entre los WoE de las que pasan F1-F2. Recorrido voraz: primero las obligatorias y
   luego por IV de mayor a menor; una variable se queda si |ρ| ≤ `max_abs_corr` con todas las ya aceptadas. Así, en
   un choque gana la de mayor IV, salvo que la otra sea obligatoria, que gana siempre (S04b).
@@ -54,7 +57,17 @@ def _shares(index: np.ndarray, n: int) -> np.ndarray:
 
 
 def psi_by_year(binning: VariableBinning, frame: pl.DataFrame) -> dict[int, float]:
-    """PSI de cada año de `snapshot_date` frente a todas las filas de `frame`, sobre los tramos de `binning`."""
+    """PSI de cada año de `snapshot_date` frente a todas las filas de `frame`, sobre los tramos de `binning`.
+
+    Sin las filas neutras (`neutral_flag`, decisión 57): en el DTI, el peso de las Relief Refinance pasa de 0 antes de
+    2009 a ~30 % en 2010 por el programa, y medirlo como inestabilidad del DTI sería atribuirle algo que no mide.
+    """
+    if binning.neutral_flag is not None:
+        frame = frame.filter(
+            ~pl.col(binning.neutral_flag).fill_null(False).cast(pl.Boolean)
+        )
+    if frame.height == 0:
+        return {}
     index = binning.bin_index(frame)
     n = len(binning.bins) + 1
     expected = _shares(index, n)
@@ -121,6 +134,7 @@ class VariableFilter:
     f2: bool
     f3: bool | None
     status: str
+    psi_exempt: bool = False  # exenta de F2 por composición (decisión 59); `f2` dice si lo habría pasado
     max_corr: float | None = None
     max_corr_with: str | None = None
     vif: float | None = None
@@ -175,8 +189,13 @@ def apply_filters(
 
     # F3, voraz: obligatorias en el orden de configs/, después por IV descendente (el nombre desempata).
     pool = [n for n in selection.forced_variables if n in first]
+    exempt = selection.psi_exempt
     pool += sorted(
-        (n for n, r in first.items() if n not in forced and r["f1"] and r["f2"]),
+        (
+            n
+            for n, r in first.items()
+            if n not in forced and r["f1"] and (r["f2"] or n in exempt)
+        ),
         key=lambda n: (-first[n]["iv"], n),
     )
     corr = (
@@ -208,7 +227,7 @@ def apply_filters(
             status = FORCED
         elif not r["f1"]:
             status = OUT_F1
-        elif not r["f2"]:
+        elif not r["f2"] and name not in exempt:
             status = OUT_F2
         elif not f3_value:
             status = OUT_F3
@@ -226,10 +245,13 @@ def apply_filters(
             f2=r["f2"],
             f3=f3_value,
             status=status,
+            psi_exempt=name in exempt,
             max_corr=corr_value,
             max_corr_with=corr_with,
             vif=float(vifs[name]) if name in vifs else None,
-            finding=_finding(r, f3_value, corr_with, selection) if is_forced else "",
+            finding=_finding(r, f3_value, corr_with, selection)
+            if is_forced
+            else _exempt_finding(name, r, selection),
         )
     return SegmentFilters(binning.segment, results, tuple(pool), corr)
 
@@ -254,4 +276,15 @@ def _finding(
         return ""
     return (
         "obligatoria; no pasaría " + "; ".join(reasons) + ". Se mantiene (decisión 43)"
+    )
+
+
+def _exempt_finding(name: str, r: dict, selection: SelectionConfig) -> str:
+    """Hallazgo de una variable exenta de F2 que no lo habría pasado: se publica su PSI y el motivo de la exención."""
+    if name not in selection.psi_exempt or r["f2"]:
+        return ""
+    year = max(r["psi"], key=lambda y: (r["psi"][y], -y))
+    return (
+        f"exenta de F2 (decisión 59); no lo pasaría: PSI máximo {r['psi'][year]:.3f} en {year} "
+        f">= {selection.max_psi}. Motivo: {selection.psi_exempt[name]}"
     )

@@ -83,7 +83,7 @@ def dti_with_relief_refinance(
 
 
 def categorical_with_rare(n: int = 20_000, seed: int = 4) -> pl.DataFrame:
-    """`occupancy_status` con P (80 %), I (15 %), S (3 %) y X (2 %, por debajo de cat_cutoff)."""
+    """`occupancy_status` con P (80 %), I (15 %), S (3 %) y X (2 %): S y X, por debajo del 5 % de las filas."""
     rng = np.random.default_rng(seed)
     cat = rng.choice(np.array(["P", "I", "S", "X"]), size=n, p=[0.80, 0.15, 0.03, 0.02])
     rate = {"P": 0.05, "I": 0.12, "S": 0.08, "X": 0.20}
@@ -143,3 +143,18 @@ def yearly(
         )
     data = pl.concat(parts)
     return data.with_columns(pl.Series("loan_id", loan_ids(data.height)))
+
+
+def categorical_exact(
+    counts: dict[str, tuple[int, int]], name: str = "num_units_group"
+) -> pl.DataFrame:
+    """Categórica con recuentos EXACTOS: `{categoría: (filas, eventos)}`. Las filas de cada categoría son contiguas y
+    múltiplo de `ROWS_PER_LOAN`, así que ningún préstamo cambia de categoría (como en la tabla real, donde son
+    atributos de la originación)."""
+    values: list[str] = []
+    default: list[bool] = []
+    for category, (rows, events) in counts.items():
+        assert rows % ROWS_PER_LOAN == 0 and events <= rows
+        values += [category] * rows
+        default += [True] * events + [False] * (rows - events)
+    return frame({name: values}, np.array(default))

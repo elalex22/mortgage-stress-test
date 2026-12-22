@@ -173,3 +173,13 @@ def test_terminal_summary_fits_the_windows_console(published):
     """La consola de Windows usa cp1252: un carácter fuera de ella (→, ρ, ≥) haría fallar el print tras publicar."""
     _, report = published
     report.summary().encode("cp1252")
+
+
+def test_filters_csv_publishes_the_f2_exemption(published):
+    """La exención de F2 (decisión 59) se publica junto al resultado de F2, que no se oculta."""
+    root, _ = published
+    rows = read_csv(root / "reports" / "filters_current.csv")
+    assert {"f2_psi", "f2_exempt"} <= set(rows[0])
+    assert {r["f2_exempt"] for r in rows} == {
+        "False"
+    }  # el fixture no tiene variables exentas

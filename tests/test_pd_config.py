@@ -125,8 +125,9 @@ def test_missing_phase1_config_is_named(tmp_path):
 
 def test_real_config_sampling_and_binning():
     config = load_phase2_config(REAL)
-    assert config.sampling.mode == "full"
-    assert config.sampling.roles["train"] == (0, 25)  # 25 % de los préstamos
+    # El modo es un ajuste de trabajo (dev para iterar, full para publicar): no se fija aquí.
+    assert config.sampling.mode in ("full", "dev")
+    assert config.sampling.ranges["full"]["train"] == (0, 25)  # 25 % de los préstamos
     assert config.sampling.ranges["dev"]["train"] == (0, 5)  # 5 % en desarrollo
     assert config.periods.cv_selection_years == (2006, 2009, 2012, 2015, 2018)
     assert config.periods.cv_report_years == tuple(range(2005, 2019))
@@ -187,10 +188,18 @@ def test_c07_unknown_key_in_new_blocks(tmp_path):
 
 @pytest.mark.parametrize(
     "column",
-    ["vintage", "snapshot_date", "default_12m", "orig_interest_rate", "orig_upb"],
+    [
+        "vintage",
+        "snapshot_date",
+        "default_12m",
+        "orig_interest_rate",
+        "orig_upb",
+        "channel",
+    ],
 )
 def test_s10_forbidden_columns_cannot_be_candidates(tmp_path, column):
-    """Calendario, resultados y calendario encubierto (tipos, importe nominal) nunca son predictores."""
+    """Calendario, resultados y calendario encubierto (tipos, importe nominal, canal sin agrupar) nunca son
+    predictores."""
     path = write(
         tmp_path, lambda c: c["binning"]["trends"].update({column: "ascending"})
     )
@@ -234,4 +243,34 @@ def test_fold_needs_training_data(tmp_path):
 
     path = write(tmp_path, change)
     with pytest.raises(ConfigError, match="fold 2003"):
+        load_phase2_config(path)
+
+
+# --- Ajustes tras la primera ejecución en dev (decisiones 58 y 59) ----------------------------------------------
+
+
+def test_real_config_channel_group_and_psi_exempt():
+    config = load_phase2_config(REAL)
+    assert (
+        "channel" not in config.binning.candidates
+    )  # armonizada en channel_group (decisión 58)
+    assert config.binning.kind("channel_group") == "binary"
+    assert set(config.selection.psi_exempt) == {"loan_age_months", "upb_ratio"}
+    assert all(
+        "composición" in reason for reason in config.selection.psi_exempt.values()
+    )
+
+
+def test_psi_exempt_must_be_a_candidate(tmp_path):
+    path = write(
+        tmp_path,
+        lambda c: c["selection"]["psi_exempt"].update(remaining_months="composición"),
+    )
+    with pytest.raises(ConfigError, match="psi_exempt: remaining_months"):
+        load_phase2_config(path)
+
+
+def test_psi_exempt_needs_a_reason(tmp_path):
+    path = write(tmp_path, lambda c: c["selection"]["psi_exempt"].update(upb_ratio=" "))
+    with pytest.raises(ConfigError, match="motivo"):
         load_phase2_config(path)
