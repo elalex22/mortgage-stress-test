@@ -10,6 +10,7 @@ Estamos en la Fase 2 (Fase 1 cerrada en v0.1-fase1). Proyecto de portfolio orien
 
 # Comandos
 - Instalar: uv sync
+- Binning y filtros de la PD: uv run python -m mortgage_stress_test.pd.train (con sampling.mode: dev escribe en reports/pd_model/dev/, fuera del repo)
 - Tests: uv run pytest -q   | un fichero: uv run pytest tests/test_target.py -q
 - Tests rápidos: uv run pytest -q -m "not slow" (los ejecuta el hook Stop al terminar cada turno).
 - Suite completa: uv run pytest -q, OBLIGATORIA antes de cada commit; el hook no ejecuta los tests marcados con @pytest.mark.slow.
@@ -25,8 +26,8 @@ Estamos en la Fase 2 (Fase 1 cerrada en v0.1-fase1). Proyecto de portfolio orien
 # Decisiones de negocio
 - Definición de default, ventana y exclusiones: docs/SPEC.md §Default. No cambiarlas sin actualizar SPEC.md y los tests.
 - Códigos "no disponible" -> NULL en la capa tipada, nunca en la raw. Son PROPIOS DE CADA COLUMNA (docs/SPEC.md §2): nunca aplicar una lista global.
-- Modelo de PD: docs/SPEC_fase2.md; el porqué, en docs/decisions/0002-modelo-pd.md (decisiones 31-53). No cambiarlo sin actualizar los dos y los tests.
-- Nunca variables de calendario (snapshot_date, vintage) como predictores. ltv_indexed es obligatoria: si es redundante con orig_ltv, sale orig_ltv.
+- Modelo de PD: docs/SPEC_fase2.md; el porqué, en docs/decisions/0002-modelo-pd.md (decisiones 31-56). No cambiarlo sin actualizar los dos y los tests.
+- Nunca variables de calendario (snapshot_date, vintage) como predictores, ni las que lo encubren: orig_interest_rate, current_interest_rate y orig_upb (decisión 45; FORBIDDEN_PREDICTORS en pd/config.py). Las formas del binning se fijan a priori en configs/, nunca mirando los datos. ltv_indexed es obligatoria: si es redundante con orig_ltv, sale orig_ltv.
 - El satélite de la Fase 3 se estima sobre el O/E por trimestre, no sobre la tasa bruta (decisión 53: el HPI ya está en la PD vía ltv_indexed).
 - Clave de FRED solo en .env (FRED_API_KEY); nunca en código, logs ni ficheros.
 

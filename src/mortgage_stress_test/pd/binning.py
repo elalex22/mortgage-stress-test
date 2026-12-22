@@ -64,6 +64,7 @@ class Bin:
     woe: float
     iv: float
     note: str = ""
+    event_loans: int = 0  # préstamos distintos con algún evento: decide si el recuento de defaults se publica
 
     @property
     def non_events(self) -> int:
@@ -145,6 +146,7 @@ class SegmentBinning:
     loans: int
     events: int
     variables: dict[str, VariableBinning] = field(default_factory=dict)
+    event_loans: int = 0
 
     def woe_matrix(self, frame: pl.DataFrame, names: Sequence[str]) -> np.ndarray:
         """Matriz filas × variables con el WoE, en el orden de `names`."""
@@ -188,6 +190,7 @@ class _Counts:
     rows: int
     loans: int
     events: int
+    event_loans: int = 0
 
     @property
     def non_events(self) -> int:
@@ -201,11 +204,21 @@ def _counts_by_index(
     grouped = (
         pl.DataFrame({"i": index, "y": y, "loan": loans})
         .group_by("i")
-        .agg(rows=pl.len(), loans=pl.col("loan").n_unique(), events=pl.col("y").sum())
+        .agg(
+            rows=pl.len(),
+            loans=pl.col("loan").n_unique(),
+            events=pl.col("y").sum(),
+            event_loans=pl.col("loan").filter(pl.col("y") == 1).n_unique(),
+        )
     )
     found = {row["i"]: row for row in grouped.iter_rows(named=True)}
     return [
-        _Counts(int(found[i]["rows"]), int(found[i]["loans"]), int(found[i]["events"]))
+        _Counts(
+            int(found[i]["rows"]),
+            int(found[i]["loans"]),
+            int(found[i]["events"]),
+            int(found[i]["event_loans"]),
+        )
         if i in found
         else _Counts(0, 0, 0)
         for i in range(n)
@@ -299,6 +312,7 @@ def fit_variable(
             c.events,
             w,
             _iv(c, w, total_non_events, total_events),
+            event_loans=c.event_loans,
         )
         for label, c, w in zip(labels, regular_counts, regular_woe, strict=True)
     ]
@@ -324,6 +338,7 @@ def fit_variable(
                 int(rr_y.sum()),
                 0.0,
                 0.0,
+                event_loans=rr_frame.filter(pl.Series(rr_y == 1))[LOAN].n_unique(),
                 note="DTI nulo por construcción en las Relief Refinance: WoE 0; el efecto lo lleva is_relief_refinance",
             )
         )
@@ -367,6 +382,7 @@ def _missing_bin(
             0.0,
             0.0,
             note="Variable sin valores: WoE 0",
+            event_loans=c.event_loans,
         )
     if _own_bin_allowed(c, params.min_bin_n_event):
         own = woe(c.non_events, c.events, total_non_events, total_events)
@@ -378,6 +394,7 @@ def _missing_bin(
             c.events,
             own,
             _iv(c, own, total_non_events, total_events),
+            event_loans=c.event_loans,
         )
     # Pocos eventos: se usa el WoE del tramo regular más parecido. El +0,5 solo sirve para elegirlo.
     smoothed = woe(c.non_events + 0.5, c.events + 0.5, total_non_events, total_events)
@@ -398,6 +415,7 @@ def _missing_bin(
         borrowed,
         _iv(c, borrowed, total_non_events, total_events),
         note,
+        c.event_loans,
     )
 
 
@@ -605,4 +623,5 @@ def fit_segment(
         loans=frame[LOAN].n_unique(),
         events=int(y.sum()),
         variables=variables,
+        event_loans=frame.filter(pl.Series(y == 1))[LOAN].n_unique(),
     )

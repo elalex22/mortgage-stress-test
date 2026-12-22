@@ -1,9 +1,10 @@
 # Cómo elige `optbinning` los cortes
 
 Nota breve para entender el binning de la Fase 2 ([SPEC_fase2.md](SPEC_fase2.md) §5.1, decisión 47). Resume el
-método de la librería (G. Navas-Palencia, *Optimal binning: mathematical programming formulation*, 2020). **Por
-contrastar** con la documentación de la versión instalada: los nombres y valores por defecto pueden cambiar entre
-versiones.
+método de la librería (G. Navas-Palencia, *Optimal binning: mathematical programming formulation*, 2020).
+**Contrastado con la versión instalada, `optbinning` 1.1.0** (2026-12-22, en la firma de `OptimalBinning` y en su
+código): los nombres y valores por defecto de esta nota son los de esa versión. Al actualizar la librería hay que
+repasarlos; `binning_summary.md` publica la versión usada.
 
 ## El problema
 
@@ -17,8 +18,8 @@ poder predictivo. El binning óptimo lo plantea como un problema de optimizació
 ## Paso 1: pretramos
 
 No se prueban todos los cortes posibles (con millones de valores serían demasiados). Primero se divide la variable en
-un número pequeño de **pretramos** (`max_n_prebins`, 20 en la spec), cada uno con un tamaño mínimo
-(`min_prebin_size`):
+un número pequeño de **pretramos** (`max_n_prebins`, 20 en la spec y por defecto), cada uno con un tamaño mínimo
+(`min_prebin_size`, por defecto el 5 % de las filas; la spec no lo cambia):
 
 - Por defecto, con un árbol de decisión (`prebinning_method="cart"`): elige los cortes que mejor separan defaults
   de no defaults.
@@ -45,12 +46,15 @@ pretramos forma un tramo final. El objetivo y las restricciones son:
 | Partición | Cada pretramo pertenece exactamente a un tramo, y los tramos son consecutivos | Siempre |
 | `monotonic_trend` | La tasa de default por tramo es creciente, decreciente, con un pico, con un valle... | Forma fijada a priori por variable (§4.2) |
 | `max_n_bins` | Número máximo de tramos | 8 |
-| `min_bin_size` | Fracción mínima de filas por tramo | 5 % |
+| `min_bin_size` | Fracción mínima de filas por tramo (sobre todas las filas, nulos incluidos) | 5 % |
 | `min_bin_n_event` | Eventos mínimos por tramo | 50 |
+| `min_bin_n_nonevent` | No eventos mínimos por tramo | 50 (añadido al implementar: el WoE es un cociente) |
 | `max_pvalue` (opcional) | Los tramos vecinos deben tener tasas estadísticamente distintas | No se usa |
 
 El solver (por defecto, `solver="cp"`, programación con restricciones de OR-Tools) encuentra la **mejor solución que
-cumple todas las restricciones**. Un algoritmo voraz no lo garantiza: suele fusionar tramos de dos en dos y puede
+cumple todas las restricciones**. En la 1.1.0 usa semilla 0 y un solo hilo, así que es determinista, y tiene un
+límite de tiempo (`time_limit`, 100 s por defecto). Si lo alcanza, `status` vale `FEASIBLE` en lugar de `OPTIMAL`:
+la solución cumple las restricciones pero quizá no es la mejor. `pd.train` publica ese estado. Un algoritmo voraz no lo garantiza: suele fusionar tramos de dos en dos y puede
 quedarse en una solución peor.
 
 **Por qué importa la restricción de forma.** Sin ella, maximizar el IV favorece los dientes de sierra: cada subida y
@@ -65,6 +69,15 @@ que rompe la tendencia (como el LTV 91-95 %, que es una paradoja de Simpson, dec
 - En la Fase 2, el DTI de las Relief Refinance **no** se trata como valor especial: esas filas se quitan antes de
   ajustar el binning del DTI y reciben WoE = 0 al transformar (decisión 40). Así no influyen en los cortes.
 
+**Convención de signo.** En la 1.1.0, el WoE de `binning_table` es `ln(% no eventos / % eventos)`, la misma de la
+spec: un WoE alto es un tramo seguro. B05 lo comprueba con un caso a mano y con el ajuste directo de la librería.
+
+**Cuidado con `transform`.** En la 1.1.0, `transform(x, metric="indices")` asigna los nulos al primer tramo, no al
+`Missing`. Por eso el código del proyecto no usa `transform`: asigna los tramos con los cortes (`splits`, tramos
+`[a, b)`) y calcula los recuentos, el WoE y el IV por su cuenta, y después los compara con la tabla de la librería.
+Además aplica reglas que la librería no conoce: el Missing con pocos eventos usa el WoE del tramo más parecido y las
+binarias no se optimizan (decisión 55).
+
 ## Variables categóricas
 
 Con `dtype="categorical"`, las categorías con menos de `cat_cutoff` (5 %) de las filas se agrupan, y después se
@@ -78,3 +91,5 @@ ordenan por tasa de default. A partir de ahí, el problema es el mismo que en un
 - **B05-B06:** el WoE y el IV recalculados a mano coinciden con los de la librería (y fijan la convención de signo).
 - **B07-B08:** el tratamiento de los dos nulos del DTI.
 - **B10:** dentro de cada fold, el binning solo ve el train del fold.
+- En cada ajuste con datos reales: los recuentos y el WoE propios se comparan con los de la librería; si no
+  coinciden, `BinningError`.

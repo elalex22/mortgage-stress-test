@@ -1,7 +1,7 @@
 # 0002. Modelo de PD a 12 meses: muestra, variables, modelos y validación
 
 - **Estado:** aceptada
-- **Fecha:** 2026-12-21
+- **Fecha:** 2026-12-21 (decisiones 54-56 y forma de la 45, también del 2026-12-21, al implementar §3-§4)
 - **Reglas resultantes:** [SPEC_fase2.md](../SPEC_fase2.md)
 - **Antecedente:** [0001](0001-definicion-default-y-poblacion.md) (decisiones 1-30). La numeración continúa para que
   "decisión N" sea única en todo el proyecto.
@@ -33,7 +33,7 @@ la decisión 42). Toda la evidencia numérica es agregada (consultas del 2026-12
 | 42 | Variables externas | SATO y estado judicial; sin incentivo de refinanciación |
 | 43 | Filtros | IV, PSI, correlación, VIF y signo; `ltv_indexed` obligatoria |
 | 44 | Selección final | Forward por Gini medio en los folds temporales |
-| 45 | Monotonía | Obligatoria con forma a priori; pico solo en la antigüedad |
+| 45 | Monotonía | Obligatoria con forma a priori (13 numéricas); pico solo en la antigüedad; 5 numéricas excluidas |
 | 46 | Segmentación | Dos scorecards: al corriente y en mora en `t` |
 | 47 | Implementación | `optbinning` + `statsmodels`, con tests propios sobre sus resultados |
 | 48 | Retador | Un LightGBM único con restricciones monótonas |
@@ -42,6 +42,9 @@ la decisión 42). Toda la evidencia numérica es agregada (consultas del 2026-12
 | 51 | Variante `strict` | Se puntúa con el modelo de `main`; no se reentrena |
 | 52 | Modelo final | Congelado en el desarrollo; reestimación como trabajo futuro |
 | 53 | Requisito para la Fase 3 | El satélite se estima sobre el O/E por trimestre, no sobre la tasa bruta |
+| 54 | Split al vuelo | `hash_bucket`, `period` y `split` se calculan al leer; no se guardan en la tabla de variables |
+| 55 | Tramos no optimizados | Missing y binarias: tramo propio con ≥ 50 eventos y ≥ 10 préstamos; si no, se fusionan |
+| 56 | VIF antes del forward | Informativo; F4 sigue siendo una restricción del forward |
 
 ## Muestra y particiones
 
@@ -214,7 +217,8 @@ la decisión 42). Toda la evidencia numérica es agregada (consultas del 2026-12
   de mayor IV; VIF < 5; coeficientes con el signo esperado.
 - **IV alto no es fuga aquí:** las variables de mora tienen IV > 1 de forma legítima.
 - **El filtro de PSI cumple su función con los tipos de interés:** el tipo original y el actual siguen el nivel de
-  tipos de cada año, y es lógico que caigan; el SATO lleva la parte de riesgo.
+  tipos de cada año, y es lógico que caigan; el SATO lleva la parte de riesgo. (Al fijar las formas se decidió
+  excluirlos directamente como calendario encubierto: decisión 45.)
 - **`ltv_indexed` es obligatoria en los dos segmentos y queda exenta de los filtros de PSI y de correlación**
   (propuesta al redactar, confirmada por el usuario el 2026-12-21).
   - **Exenta del PSI** porque su PSI es alto por diseño: se mueve con el ciclo de precios de la vivienda. Ese
@@ -261,6 +265,43 @@ la decisión 42). Toda la evidencia numérica es agregada (consultas del 2026-12
 
   Dentro de cada periodo la relación es monótona o plana. La irregularidad del agregado es una **paradoja de
   Simpson**: los 91-95 pesan más en los años tranquilos. Forzar la forma creciente es correcto.
+- **Las formas (fijadas el 2026-12-21, antes de ver ningún binning con datos reales).** El usuario pidió una
+  justificación económica de una línea por variable y excluir las que no la tuvieran, en lugar de elegir la forma
+  mirando los datos. La forma es la de la **tasa de default** (`binning.trends` en configs/):
+
+  | Variable | Forma | Justificación |
+  |---|---|---|
+  | `classic_fico` | decreciente | El FICO está construido para ordenar el riesgo de impago del prestatario |
+  | `orig_ltv` | creciente | Menos entrada = menos colchón de patrimonio y más incentivo al impago si caen los precios |
+  | `orig_cltv` | creciente | Igual que el LTV, contando también los préstamos secundarios |
+  | `ltv_indexed` | creciente | Patrimonio actual: con patrimonio negativo, un choque de renta lleva al impago (doble disparador) |
+  | `orig_dti` | creciente | Más carga de deuda sobre la renta = menos margen ante un choque |
+  | `sato` | creciente | Un tipo por encima del de mercado es la prima que el prestamista cobra por un riesgo que ve |
+  | `orig_loan_term` | creciente | Un plazo largo amortiza más despacio; el de 15 años lo eligen prestatarios más solventes |
+  | `mi_pct` | creciente | La cobertura del seguro hipotecario crece con el LTV: marca préstamos con menos entrada |
+  | `delinquency_months` | creciente | Las tasas de transición (*roll rates*) suben con cada mes de mora |
+  | `max_delinquency_12m` | creciente | Una mora pasada más profunda anticipa más mora |
+  | `months_delinquent_12m` | creciente | Más meses en mora en el último año = historial de pago peor |
+  | `upb_ratio` | creciente | A igual antigüedad, un ratio bajo es haber amortizado de más; > 1, mora capitalizada |
+  | `loan_age_months` | pico | Curva de seasoning: el impago crece en los primeros años y baja después |
+
+  La referencia del pico es la curva SDA (*Standard Default Assumption*) de la PSA: sube hasta el mes 30, es plana
+  hasta el 60 y baja después. **Pendiente de contrastar** con el documento original de la PSA.
+- **Cinco numéricas excluidas** de las candidatas (confirmado por el usuario el 2026-12-21):
+  - **`orig_interest_rate` y `current_interest_rate`: calendario encubierto.** Su nivel sigue sobre todo el nivel de
+    tipos del año de concesión. Un 7 % era normal en 2006 y vuelve a serlo en 2023-2025: en el OOT el modelo trataría
+    esas hipotecas como las de antes de la crisis. Además, su IV lleva dentro la crisis (los años de tipos altos
+    coinciden con las cosechas malas) y podría ganar al SATO por IV en F3. El riesgo de precio ya lo mide `sato` (tipo
+    frente al de mercado del mes), el de cuota `orig_dti` y el de las modificaciones `is_modified`. Pasan a
+    `FORBIDDEN_PREDICTORS` en el código, junto a las variables de calendario de la decisión 39.
+  - **`orig_upb`: calendario encubierto.** El importe nominal crece con los precios de la vivienda, así que mezcla el
+    tamaño del préstamo con el año. Su justificación ("los préstamos pequeños impagan más") ya era débil. También en
+    `FORBIDDEN_PREDICTORS`.
+  - **`months_observed_12m`: sin dirección propia.** Es casi `min(antigüedad, 12)`: el denominador de las variables
+    de mora, no un factor de riesgo. En el primer año su dirección es ambigua (los impagos tempranos, *early payment
+    defaults*, van en contra de la curva de seasoning), y su contenido ya está en `loan_age_months`.
+  - **`remaining_months`: redundante.** Es `plazo − antigüedad + extensión`, una combinación de `orig_loan_term`,
+    `loan_age_months` e `is_modified` sin dirección única.
 
 ### 46. Dos scorecards por estado de mora
 **Descartado:** un modelo con validación por segmento; scorecard más tabla de tasas para la mora (pool approach).
@@ -359,6 +400,41 @@ la decisión 42). Toda la evidencia numérica es agregada (consultas del 2026-12
   satélite sobre el O/E debe dar un coeficiente del HPI ≈ 0, y uno sobre la tasa bruta, no.
 - **Coste:** el satélite depende de la scorecard congelada. Si la scorecard cambia, hay que volver a estimarlo.
 
+## Decisiones al implementar el muestreo y el binning (§3-§4)
+
+Tomadas con el usuario el 2026-12-21, al planificar la implementación.
+
+### 54. `hash_bucket`, `period` y `split` se calculan al vuelo
+**Descartado:** guardarlos como columnas de `data/processed/features/` (lo que decía SPEC_fase2 §2.6).
+- Son una función determinista de `loan_id`, `snapshot_date` y configs/: guardarlos no ahorra nada y obliga a
+  rehacer la tabla de variables (la etapa más cara) al cambiar de `sampling.mode` o de rangos.
+- Con el cálculo al vuelo, `split` siempre corresponde a la configuración con la que se ejecuta. Si estuviera
+  guardado, una tabla escrita en `dev` y un entrenamiento en `full` mezclarían muestras sin avisar.
+- `pd/sampling.py` lo hace en SQL al leer, con el SHA-256 de DuckDB (test M01: igual que `hashlib`, también con
+  caracteres no ASCII). `num_units_group` (1, 2, 3-4) se deriva igual.
+- Sí se guardarán en `pd_scores` (§8.2), donde hacen falta para filtrar las métricas por muestra.
+
+### 55. Mínimos de los tramos que no optimiza `optbinning`
+**Descartado:** aplicarles el 5 % de las filas; no exigirles nada.
+- El Missing y las categorías de las binarias no salen de la optimización, así que la librería no les aplica sus
+  mínimos. Un tramo con 3 defaults tendría un WoE muy inestable.
+- **Regla:** tramo propio si tiene ≥ `min_bin_n_event` (50) eventos y ≥ 10 préstamos distintos (la regla de las
+  celdas pequeñas, para poder publicarlo). Al implementar se añadió ≥ 50 **no eventos**: el WoE es un cociente y los
+  dos lados necesitan recuentos (en la práctica no limita nada).
+- Si no los cumple: el **Missing** usa el WoE del tramo regular con el WoE más cercano al suyo (calculado con +0,5 en
+  los recuentos solo para elegirlo) y el informe lo anota; una **binaria** fusiona sus dos categorías (un tramo, IV 0,
+  cae en F1).
+- **Por qué no el 5 %:** lo que estabiliza un WoE son los eventos, no la fracción de filas. Con el 5 %, flags raros
+  pero muy informativos (el forbearance) desaparecerían aunque tuvieran miles de eventos.
+
+### 56. VIF informativo antes del forward
+**Descartado:** eliminar variables por VIF antes del forward.
+- El VIF depende del conjunto de variables. Antes del forward se calcula sobre todas las supervivientes de F1-F3,
+  muchas de las cuales no entrarán en el modelo: eliminar por ese VIF quitaría variables por colinealidad con otras
+  que luego no se eligen.
+- Se publica el VIF de las supervivientes, como diagnóstico. **F4 sigue siendo una restricción**: en el forward se
+  descarta la candidata que lleve algún VIF del modelo a ≥ 5 (decisión 44).
+
 ## Detalles fijados al redactar
 
 No se preguntaron en la entrevista; se comunicaron al usuario y se pueden cambiar.
@@ -385,3 +461,25 @@ Fijados al implementar §2 (2026-12-21):
     siendo sobre la mediana. Solo se evalúan y publican los años con al menos 10 préstamos.
 15. **Sin pyarrow:** las tablas de polars pasan a DuckDB a través de un Parquet temporal, para no añadir una
     dependencia pesada solo para eso.
+
+Fijados al implementar §3-§4 (2026-12-21 y 2026-12-22):
+
+16. **Suelo del PSI:** proporción mínima de 0,0001 en cada tramo, para que un tramo vacío en un año no dé ln(0).
+17. **Missing pequeño:** el tramo prestado se elige con +0,5 en sus recuentos; el WoE que se aplica es el del tramo
+    regular elegido, no el suavizado (decisión 55).
+18. **Lo no visto al ajustar** (una categoría nueva, o un nulo si en el ajuste no había) recibe WoE 0: neutro, sin
+    imputar.
+19. **Salidas de `dev`** en `reports/pd_model/dev/`, fuera del repositorio (`.gitignore`): los resultados se publican
+    con `full`.
+20. **Solver `cp`** de `optbinning`, con su semilla y un hilo por defecto (deterministas). Si alcanza su límite de
+    tiempo, devuelve una solución válida pero quizá no óptima: el estado se publica en `binning_summary.md`.
+21. **Asignación propia de tramos:** `OptimalBinning.transform(metric="indices")` manda los nulos al primer tramo
+    (comprobado en la 1.1.0). Los tramos se asignan con los cortes (`searchsorted`, tramos `[a, b)`) y, tras cada
+    ajuste, los recuentos y el WoE propios se comparan con la tabla de `optbinning`; si no coinciden, error.
+22. **`optbinning` 1.1.0** contrastado: usa la convención `WoE = ln(%no eventos / %eventos)` de la spec (B05 lo
+    fija con un caso a mano y con el ajuste directo).
+23. **Defaults publicados:** la columna de defaults de `binning_{segment}.csv` se enmascara con los préstamos
+    distintos con default del tramo, no con las filas: 40 filas con default pueden ser 10 préstamos.
+24. **F3, recorrido voraz:** obligatorias en el orden de configs/ y después por IV descendente (el nombre desempata);
+    para cada variable se publica la mayor |ρ| con las aceptadas antes que ella y cuál es.
+25. **Spearman** como Pearson de los rangos medios (los WoE tienen muchos empates).

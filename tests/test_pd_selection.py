@@ -1,0 +1,279 @@
+"""Filtros previos al forward (docs/SPEC_fase2.md §11.6; decisiones 43 y 56).
+
+Casi todos los tests construyen los tramos a mano (sin optbinning): así el IV, el PSI y la correlación de cada
+variable son los que el test decide, y cada filtro se prueba aislado. El último usa el binning real de punta a punta.
+Los S06-S09 (forward) llegarán con su código.
+"""
+
+import math
+from dataclasses import replace
+from datetime import date
+from pathlib import Path
+
+import numpy as np
+import polars as pl
+import pytest
+from fixtures.pd_binning import yearly
+from scipy.stats import spearmanr
+
+from mortgage_stress_test.pd.binning import (
+    Bin,
+    SegmentBinning,
+    VariableBinning,
+    fit_segment,
+)
+from mortgage_stress_test.pd.config import load_phase2_config
+from mortgage_stress_test.pd.filters import (
+    CANDIDATE,
+    FORCED,
+    OUT_F1,
+    OUT_F2,
+    OUT_F3,
+    PSI_FLOOR,
+    apply_filters,
+    psi,
+    psi_by_year,
+    spearman_matrix,
+    vif,
+)
+
+REPO = Path(__file__).parents[1]
+CONFIG = load_phase2_config(REPO / "configs" / "phase2.yaml")
+SELECTION = (
+    CONFIG.selection
+)  # min_iv 0,02; max_psi 0,25; max_abs_corr 0,7; forced [ltv_indexed]
+YEARS = range(2003, 2013)
+
+
+def variable(name: str, categories: list[str], iv: float) -> VariableBinning:
+    """Variable con un tramo por categoría, WoE = posición del tramo (monótono) e IV total `iv`. Los recuentos no
+    intervienen en los filtros."""
+    bins = tuple(
+        Bin(c, "regular", 0, 0, 0, float(i), iv / len(categories))
+        for i, c in enumerate(categories)
+    )
+    return VariableBinning(
+        name, "categorical", None, bins, groups=tuple((c,) for c in categories)
+    )
+
+
+def segment(*variables: VariableBinning) -> SegmentBinning:
+    return SegmentBinning("current", 0, 0, 0, {v.name: v for v in variables})
+
+
+def snapshot_dates(n_per_year: int) -> list[date]:
+    return [date(y, 6, 1) for y in YEARS for _ in range(n_per_year)]
+
+
+def two_categories(shares_a: dict[int, float], n_per_year: int = 1_000) -> list[str]:
+    """Columna con A/B; en el año y, la proporción de A es `shares_a.get(y, 0.5)`."""
+    values = []
+    for y in YEARS:
+        n_a = round(shares_a.get(y, 0.5) * n_per_year)
+        values += ["A"] * n_a + ["B"] * (n_per_year - n_a)
+    return values
+
+
+def correlated(n: int, swap: float, seed: int) -> tuple[list[str], list[str]]:
+    """Dos columnas con 5 categorías ordenadas: la segunda copia la primera salvo un `swap` de filas al azar."""
+    rng = np.random.default_rng(seed)
+    a = rng.integers(0, 5, n)
+    b = np.where(rng.random(n) < swap, rng.integers(0, 5, n), a)
+    return [str(v) for v in a], [str(v) for v in b]
+
+
+CATS5 = ["0", "1", "2", "3", "4"]
+
+
+# --- Medidas --------------------------------------------------------------------------------------------------------
+
+
+def test_s02_psi_by_hand():
+    # (0,25 − 0,5)·ln(0,25/0,5) + (0,75 − 0,5)·ln(0,75/0,5) = 0,25·ln 2 + 0,25·ln 1,5
+    expected = 0.25 * math.log(2) + 0.25 * math.log(1.5)
+    assert psi([0.5, 0.5], [0.25, 0.75]) == pytest.approx(expected, abs=1e-12)
+    assert psi([0.3, 0.7], [0.3, 0.7]) == 0.0
+
+
+def test_psi_floor_on_an_empty_bin():
+    # Un tramo vacío en el año: se usa el suelo en lugar de ln(0).
+    expected = (PSI_FLOOR - 0.1) * math.log(PSI_FLOOR / 0.1) + (1 - 0.9) * math.log(
+        1 / 0.9
+    )
+    assert psi([0.1, 0.9], [0.0, 1.0]) == pytest.approx(expected, abs=1e-12)
+    assert math.isfinite(psi([0.1, 0.9], [0.0, 1.0]))
+
+
+def test_psi_by_year_uses_the_bin_distribution_of_each_year():
+    data = pl.DataFrame(
+        {"snapshot_date": snapshot_dates(1_000), "v": two_categories({2005: 0.22})}
+    )
+    by_year = psi_by_year(variable("v", ["A", "B"], 0.1), data)
+    assert sorted(by_year) == list(YEARS)
+    overall_a = (9 * 500 + 220) / 10_000
+    # Tercera posición: lo no visto, vacío en los dos (suelo en ambos, aporta 0).
+    assert by_year[2005] == pytest.approx(
+        psi([overall_a, 1 - overall_a, 0], [0.22, 0.78, 0]), abs=1e-12
+    )
+    assert by_year[2004] == pytest.approx(
+        psi([overall_a, 1 - overall_a, 0], [0.5, 0.5, 0]), abs=1e-12
+    )
+
+
+def test_spearman_with_ties_by_hand():
+    # Rangos medios: x = [1, 2,5, 2,5, 4], y = [1,5, 1,5, 3,5, 3,5].
+    # Pearson de los rangos: Σ dx·dy = 3; ‖dx‖ = √4,5; ‖dy‖ = 2 → ρ = 3 / (2·√4,5) = 1/√2.
+    matrix = np.array([[1, 1], [2, 1], [2, 2], [3, 2]], dtype=float)
+    rho = spearman_matrix(matrix)
+    assert rho[0, 1] == pytest.approx(1 / math.sqrt(2), abs=1e-12)
+    assert rho[0, 1] == pytest.approx(
+        spearmanr(matrix[:, 0], matrix[:, 1]).statistic, abs=1e-12
+    )
+    assert np.allclose(np.diag(rho), 1.0)
+
+
+def test_spearman_of_a_constant_column_is_zero():
+    matrix = np.array([[1, 5], [2, 5], [3, 5]], dtype=float)
+    assert spearman_matrix(matrix)[0, 1] == 0.0
+
+
+def test_vif_by_hand_with_three_variables():
+    rng = np.random.default_rng(0)
+    x1 = rng.normal(size=2_000)
+    x2 = x1 + 0.5 * rng.normal(size=2_000)
+    x3 = rng.normal(size=2_000)
+    matrix = np.column_stack([x1, x2, x3])
+    by_hand = []
+    for j in range(3):
+        others = np.column_stack([np.ones(2_000), np.delete(matrix, j, axis=1)])
+        coef, *_ = np.linalg.lstsq(others, matrix[:, j], rcond=None)
+        residual = matrix[:, j] - others @ coef
+        r2 = 1 - residual.var() / matrix[:, j].var()
+        by_hand.append(1 / (1 - r2))
+    assert vif(matrix) == pytest.approx(by_hand, rel=1e-9)
+    assert vif(matrix)[0] > 4 and vif(matrix)[2] < 1.1  # x2 ≈ x1: VIF 1/(1 − 0,8) = 5
+
+
+def test_vif_of_one_or_no_variable():
+    assert vif(np.ones((5, 1))).tolist() == [1.0]
+    assert vif(np.empty((5, 0))).size == 0
+
+
+# --- F1-F3 ----------------------------------------------------------------------------------------------------------
+
+
+def test_s01_low_iv_is_out_by_f1():
+    data = pl.DataFrame(
+        {"snapshot_date": snapshot_dates(100), "weak": two_categories({}, 100)}
+    )
+    result = apply_filters(segment(variable("weak", ["A", "B"], 0.01)), data, SELECTION)
+    v = result.variables["weak"]
+    assert (v.f1, v.status, v.f3) == (False, OUT_F1, None)
+    assert v.iv == pytest.approx(0.01)
+    assert result.survivors == ()
+
+
+def test_s03_psi_above_the_limit_in_one_year_is_out_by_f2():
+    data = pl.DataFrame(
+        {"snapshot_date": snapshot_dates(1_000), "drift": two_categories({2005: 0.22})}
+    )
+    result = apply_filters(segment(variable("drift", ["A", "B"], 0.3)), data, SELECTION)
+    v = result.variables["drift"]
+    assert v.max_psi == pytest.approx(0.29, abs=0.01)  # ≈ 0,3 en 2005, ≈ 0 el resto
+    assert (v.max_psi_year, v.f1, v.f2, v.status) == (2005, True, False, OUT_F2)
+
+
+def test_s04_forced_variable_stays_with_high_psi_and_low_iv():
+    data = pl.DataFrame(
+        {
+            "snapshot_date": snapshot_dates(1_000),
+            "ltv_indexed": two_categories({2005: 0.1}),
+        }
+    )
+    result = apply_filters(
+        segment(variable("ltv_indexed", ["A", "B"], 0.01)), data, SELECTION
+    )
+    v = result.variables["ltv_indexed"]
+    assert v.max_psi > 0.4
+    assert (v.forced, v.f1, v.f2, v.status) == (True, False, False, FORCED)
+    assert "IV" in v.finding and "PSI" in v.finding
+    assert result.survivors == ("ltv_indexed",)
+    assert result.findings and result.findings[0].startswith("ltv_indexed:")
+
+
+def test_s04b_forced_wins_the_correlation_even_with_less_iv():
+    a, b = correlated(10_000, swap=0.1, seed=1)
+    data = pl.DataFrame(
+        {"snapshot_date": snapshot_dates(1_000), "ltv_indexed": a, "orig_ltv": b}
+    )
+    binning = segment(
+        variable("ltv_indexed", CATS5, 0.10), variable("orig_ltv", CATS5, 0.50)
+    )
+    result = apply_filters(binning, data, SELECTION)
+    ltv, orig = result.variables["ltv_indexed"], result.variables["orig_ltv"]
+    assert orig.max_corr > 0.85
+    assert (orig.status, orig.f3, orig.max_corr_with) == (OUT_F3, False, "ltv_indexed")
+    assert (ltv.status, ltv.f3, ltv.finding) == (FORCED, True, "")
+    assert result.correlated == ("ltv_indexed", "orig_ltv")
+
+
+def test_s05_correlated_pair_keeps_the_higher_iv():
+    a, b = correlated(10_000, swap=0.1, seed=2)
+    _, c = correlated(10_000, swap=1.0, seed=3)  # independiente
+    data = pl.DataFrame(
+        {"snapshot_date": snapshot_dates(1_000), "low": a, "high": b, "other": c}
+    )
+    binning = segment(
+        variable("low", CATS5, 0.2),
+        variable("high", CATS5, 0.4),
+        variable("other", CATS5, 0.1),
+    )
+    result = apply_filters(binning, data, no_forced())
+    assert result.variables["high"].status == CANDIDATE
+    assert (result.variables["low"].status, result.variables["low"].max_corr_with) == (
+        OUT_F3,
+        "high",
+    )
+    assert result.variables["other"].status == CANDIDATE
+    assert result.correlated == (
+        "high",
+        "low",
+        "other",
+    )  # orden del recorrido: IV descendente
+    # VIF solo de las supervivientes, y casi 1 porque son independientes.
+    assert result.variables["low"].vif is None
+    assert result.variables["high"].vif == pytest.approx(1.0, abs=0.05)
+    assert result.survivors == ("high", "other")
+
+
+def no_forced():
+    return replace(SELECTION, forced_variables=())
+
+
+def test_correlation_matrix_is_symmetric_with_unit_diagonal():
+    a, b = correlated(10_000, swap=0.5, seed=4)
+    data = pl.DataFrame({"snapshot_date": snapshot_dates(1_000), "p": a, "q": b})
+    result = apply_filters(
+        segment(variable("p", CATS5, 0.3), variable("q", CATS5, 0.2)), data, no_forced()
+    )
+    assert np.allclose(result.correlation, result.correlation.T)
+    assert np.allclose(np.diag(result.correlation), 1.0)
+
+
+def test_filters_end_to_end_with_the_real_binning():
+    """Binning real (optbinning) + filtros: la estable no predice (F1), la que deriva no es estable (F2) y `x`
+    pasa. Mismas filas para el binning y los filtros, como en pd.train."""
+    data = yearly()
+    params = replace(
+        CONFIG.binning,
+        trends={"x": "ascending", "stable": "ascending", "drifting": "ascending"},
+        categorical=(),
+        binary=(),
+    )
+    result = apply_filters(fit_segment(data, params, "current"), data, no_forced())
+    status = {n: v.status for n, v in result.variables.items()}
+    assert status == {"x": CANDIDATE, "stable": OUT_F1, "drifting": OUT_F2}
+    assert result.variables["drifting"].max_psi_year in (
+        min(range(2003, 2011)),
+        max(range(2003, 2011)),
+    )

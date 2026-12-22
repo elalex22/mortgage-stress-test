@@ -15,6 +15,9 @@ wheels/
 *.duckdb
 *.duckdb.wal
 
+# --- Salidas de iteracion (sampling.mode: dev); se publican las de full ---
+/reports/pd_model/dev/
+
 # --- Secretos y configuracion personal ---
 .env
 CLAUDE.local.md
