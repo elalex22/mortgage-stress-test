@@ -1,0 +1,308 @@
+{
+  "segment": "delinquent",
+  "mode": "full",
+  "woe_convention": "ln(% no eventos / % eventos)",
+  "sample": {
+    "rows": 48293,
+    "loans": 19155,
+    "defaults": 15725
+  },
+  "statsmodels": "0.15.0",
+  "intercept": {
+    "coefficient": -0.72717028661,
+    "std_error_clustered": 0.017432025404,
+    "std_error_naive": 0.010606870946,
+    "z": -41.714618338202,
+    "p_value": 0.0,
+    "ci95": [
+      -0.761336428581,
+      -0.69300414464
+    ]
+  },
+  "variables": [
+    {
+      "name": "ltv_indexed",
+      "kind": "numeric",
+      "trend": "ascending",
+      "coefficient": -0.917176446061,
+      "std_error_clustered": 0.044512248781,
+      "std_error_naive": 0.026295597406,
+      "z": -20.605035044741,
+      "p_value": 0.0,
+      "ci95": [
+        -1.004418850544,
+        -0.829934041579
+      ],
+      "vif": 1.031899277623,
+      "splits": [
+        46.191423416137695,
+        65.549560546875,
+        71.8750228881836,
+        80.07418060302734,
+        84.89598083496094,
+        92.51909637451172,
+        99.6782455444336
+      ],
+      "groups": [],
+      "missing_in": null,
+      "neutral_flag": null,
+      "bins": [
+        {
+          "label": "(-inf, 46.1914)",
+          "kind": "regular",
+          "woe": 0.493702223073,
+          "points": 182.433585834491,
+          "hidden": false
+        },
+        {
+          "label": "[46.1914, 65.5496)",
+          "kind": "regular",
+          "woe": 0.278302162635,
+          "points": 176.733213173258,
+          "hidden": false
+        },
+        {
+          "label": "[65.5496, 71.875)",
+          "kind": "regular",
+          "woe": 0.204438178148,
+          "points": 174.778467956545,
+          "hidden": false
+        },
+        {
+          "label": "[71.875, 80.0742)",
+          "kind": "regular",
+          "woe": 0.016816673788,
+          "points": 169.813230286962,
+          "hidden": false
+        },
+        {
+          "label": "[80.0742, 84.896)",
+          "kind": "regular",
+          "woe": -0.25502831852,
+          "points": 162.619092276529,
+          "hidden": false
+        },
+        {
+          "label": "[84.896, 92.5191)",
+          "kind": "regular",
+          "woe": -0.354550660268,
+          "points": 159.985321260269,
+          "hidden": false
+        },
+        {
+          "label": "[92.5191, 99.6782)",
+          "kind": "regular",
+          "woe": -0.518016439197,
+          "points": 155.659343563876,
+          "hidden": false
+        },
+        {
+          "label": "[99.6782, inf)",
+          "kind": "regular",
+          "woe": -0.942434230872,
+          "points": 144.427500955816,
+          "hidden": false
+        },
+        {
+          "label": "Missing",
+          "kind": "missing",
+          "woe": -0.119830671841,
+          "points": 166.196978779573,
+          "hidden": false
+        }
+      ]
+    },
+    {
+      "name": "delinquency_months",
+      "kind": "numeric",
+      "trend": "ascending",
+      "coefficient": -0.984525483747,
+      "std_error_clustered": 0.016658990187,
+      "std_error_naive": 0.013601457654,
+      "z": -59.098749244138,
+      "p_value": 0.0,
+      "ci95": [
+        -1.017176504533,
+        -0.951874462961
+      ],
+      "vif": 1.009786049598,
+      "splits": [
+        1.5
+      ],
+      "groups": [],
+      "missing_in": null,
+      "neutral_flag": null,
+      "bins": [
+        {
+          "label": "(-inf, 1.5)",
+          "kind": "regular",
+          "woe": 0.410862342159,
+          "points": 181.039723014056,
+          "hidden": false
+        },
+        {
+          "label": "[1.5, inf)",
+          "kind": "regular",
+          "woe": -1.479968968816,
+          "points": 127.326120381563,
+          "hidden": false
+        }
+      ]
+    },
+    {
+      "name": "orig_dti",
+      "kind": "numeric",
+      "trend": "ascending",
+      "coefficient": -0.586944360699,
+      "std_error_clustered": 0.112563811707,
+      "std_error_naive": 0.067968849197,
+      "z": -5.214325561614,
+      "p_value": 1.84487e-07,
+      "ci95": [
+        -0.807565377608,
+        -0.36632334379
+      ],
+      "vif": 1.024578787646,
+      "splits": [
+        18.5,
+        26.5,
+        32.5,
+        36.5,
+        41.5,
+        45.5,
+        50.5
+      ],
+      "groups": [],
+      "missing_in": null,
+      "neutral_flag": "is_relief_refinance",
+      "bins": [
+        {
+          "label": "(-inf, 18.5)",
+          "kind": "regular",
+          "woe": 0.362105585257,
+          "points": 175.500679638929,
+          "hidden": false
+        },
+        {
+          "label": "[18.5, 26.5)",
+          "kind": "regular",
+          "woe": 0.205945477659,
+          "points": 172.856009153607,
+          "hidden": false
+        },
+        {
+          "label": "[26.5, 32.5)",
+          "kind": "regular",
+          "woe": 0.060348261871,
+          "points": 170.390227941857,
+          "hidden": false
+        },
+        {
+          "label": "[32.5, 36.5)",
+          "kind": "regular",
+          "woe": 0.055896050751,
+          "points": 170.314826922187,
+          "hidden": false
+        },
+        {
+          "label": "[36.5, 41.5)",
+          "kind": "regular",
+          "woe": -0.003047507711,
+          "points": 169.316580367658,
+          "hidden": false
+        },
+        {
+          "label": "[41.5, 45.5)",
+          "kind": "regular",
+          "woe": -0.042269058463,
+          "points": 168.652338524731,
+          "hidden": false
+        },
+        {
+          "label": "[45.5, 50.5)",
+          "kind": "regular",
+          "woe": -0.13724687146,
+          "points": 167.043829010645,
+          "hidden": false
+        },
+        {
+          "label": "[50.5, inf)",
+          "kind": "regular",
+          "woe": -0.3176004909,
+          "points": 163.989426054653,
+          "hidden": false
+        },
+        {
+          "label": "Missing",
+          "kind": "missing",
+          "woe": 0.122644098549,
+          "points": 171.445247454563,
+          "hidden": false
+        },
+        {
+          "label": "Relief Refinance (WoE 0)",
+          "kind": "relief_refinance",
+          "woe": 0.0,
+          "points": 169.368191843997,
+          "hidden": false
+        }
+      ]
+    }
+  ],
+  "points": {
+    "base_points": 600.0,
+    "base_odds": 50.0,
+    "pdo": 20.0,
+    "neutral_points": 169.368191843997
+  },
+  "master_scale": [
+    {
+      "grade": 1,
+      "pd_upper": 0.0005
+    },
+    {
+      "grade": 2,
+      "pd_upper": 0.001
+    },
+    {
+      "grade": 3,
+      "pd_upper": 0.002
+    },
+    {
+      "grade": 4,
+      "pd_upper": 0.004
+    },
+    {
+      "grade": 5,
+      "pd_upper": 0.008
+    },
+    {
+      "grade": 6,
+      "pd_upper": 0.016
+    },
+    {
+      "grade": 7,
+      "pd_upper": 0.032
+    },
+    {
+      "grade": 8,
+      "pd_upper": 0.064
+    },
+    {
+      "grade": 9,
+      "pd_upper": 0.128
+    },
+    {
+      "grade": 10,
+      "pd_upper": 0.256
+    },
+    {
+      "grade": 11,
+      "pd_upper": 0.512
+    },
+    {
+      "grade": 12,
+      "pd_upper": 1.0
+    }
+  ]
+}

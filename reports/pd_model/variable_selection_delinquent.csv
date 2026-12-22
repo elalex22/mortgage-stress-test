@@ -1,0 +1,20 @@
+step,variable,decision,gini_mean,gain_pp,gini_2006,gini_2009,gini_2012,gini_2015,gini_2018,folds_improved,folds_wrong_sign,folds_constant,max_vif,max_vif_variable,reason
+0,ltv_indexed,forced,0.133221,,0.146788,0.234729,0.180453,0.057434,0.046704,,0,0,1.0,ltv_indexed,obligatoria (decisión 43)
+1,delinquency_months,added,0.405252,27.203075,0.428019,0.439592,0.430459,0.380096,0.348096,5,0,0,1.008963,ltv_indexed,
+1,loan_age_months,not_best,0.148681,1.545992,0.216474,0.240908,0.191564,0.042132,0.052328,4,0,0,1.051293,ltv_indexed,delinquency_months tiene más Gini medio
+1,months_delinquent_12m,not_best,0.198282,6.506081,0.290862,0.190238,0.204296,0.128259,0.177756,4,0,0,1.000216,ltv_indexed,delinquency_months tiene más Gini medio
+1,orig_cltv,out_sign,0.131445,-0.177642,0.175391,0.232591,0.182034,0.045969,0.02124,2,3,0,1.355074,ltv_indexed,coeficiente con signo incorrecto: orig_cltv
+1,orig_dti,not_best,0.139329,0.610764,0.184661,0.238978,0.181624,0.045566,0.045816,3,0,0,1.023743,ltv_indexed,delinquency_months tiene más Gini medio
+1,orig_loan_term,not_best,0.13297,-0.0251,0.165874,0.243154,0.175965,0.060742,0.019117,3,0,0,1.113401,ltv_indexed,delinquency_months tiene más Gini medio
+1,upb_ratio,not_best,0.127328,-0.589347,0.141299,0.244971,0.183394,0.036987,0.029989,2,1,0,1.192057,ltv_indexed,delinquency_months tiene más Gini medio
+2,loan_age_months,not_best,0.410294,0.504218,0.447485,0.444345,0.436484,0.372891,0.350267,4,0,0,1.05912,ltv_indexed,orig_dti tiene más Gini medio
+2,months_delinquent_12m,not_best,0.401016,-0.423663,0.454632,0.372231,0.426317,0.389366,0.362531,3,0,0,1.084085,delinquency_months,orig_dti tiene más Gini medio
+2,orig_cltv,out_sign,0.405662,0.040955,0.439941,0.441182,0.432707,0.376708,0.33777,3,3,0,1.364397,ltv_indexed,coeficiente con signo incorrecto: orig_cltv
+2,orig_dti,added,0.411727,0.647488,0.451327,0.442249,0.432757,0.379414,0.352888,4,0,0,1.031899,ltv_indexed,
+2,orig_loan_term,not_best,0.406377,0.112483,0.443435,0.444647,0.424229,0.382528,0.337046,3,0,0,1.121699,ltv_indexed,orig_dti tiene más Gini medio
+2,upb_ratio,not_best,0.40381,-0.144214,0.436785,0.445558,0.43204,0.365263,0.339404,3,0,0,1.201844,ltv_indexed,orig_dti tiene más Gini medio
+3,loan_age_months,below_min_gain,0.412679,0.0952,0.453617,0.446838,0.437571,0.370851,0.354519,4,0,0,1.080799,ltv_indexed,la mejor del paso no mejora lo suficiente
+3,months_delinquent_12m,not_best,0.402661,-0.906637,0.460137,0.379631,0.428371,0.382664,0.3625,3,0,0,1.084418,delinquency_months,loan_age_months tiene más Gini medio
+3,orig_cltv,out_sign,0.411775,0.004843,0.459229,0.442814,0.433712,0.378488,0.344634,3,3,0,1.390785,ltv_indexed,coeficiente con signo incorrecto: orig_cltv
+3,orig_loan_term,not_best,0.410278,-0.144941,0.457095,0.446168,0.428154,0.379025,0.340946,2,0,0,1.136329,ltv_indexed,loan_age_months tiene más Gini medio
+3,upb_ratio,not_best,0.406961,-0.476634,0.449117,0.444896,0.433197,0.364516,0.343077,2,1,0,1.218567,ltv_indexed,loan_age_months tiene más Gini medio

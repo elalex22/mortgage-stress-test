@@ -20,7 +20,7 @@
 
 | variable | iv | max_psi | max_psi_year | max_abs_corr | max_corr_with | vif | status |
 |---|---|---|---|---|---|---|---|
-| classic_fico | 0.71 | 0.21 | 2002 | 0.14 | ltv_indexed | 1.07 | candidate |
+| classic_fico | 0.71 | 0.20 | 2002 | 0.14 | ltv_indexed | 1.07 | candidate |
 | ltv_indexed | 0.67 | 0.15 | 2006 | - | - | 1.83 | forced |
 | orig_loan_term | 0.27 | 0.10 | 2004 | 0.44 | ltv_indexed | 1.53 | candidate |
 | orig_cltv | 0.26 | 0.04 | 2004 | 0.72 | ltv_indexed | - | out_F3 |
@@ -49,17 +49,17 @@
 
 - upb_ratio: exenta de F2 (decisión 59); no lo pasaría: PSI máximo 0.538 en 2002 >= 0.25. Motivo: composición: el saldo amortizado sigue a la antigüedad, así que hereda el cambio de madurez de la cartera; la variable se define igual todos los años
 - loan_age_months: exenta de F2 (decisión 59); no lo pasaría: PSI máximo 2.520 en 2002 >= 0.25. Motivo: composición: cartera inmadura al inicio del desarrollo (antigüedad media de 17 meses en 2002-03 frente a ~48 desde 2013); la variable se define igual todos los años
-- classic_fico: Missing con menos de 50 eventos o no eventos o de 10 préstamos: usa el WoE del tramo [696.5, 725.5)
-- orig_ltv: Missing con menos de 50 eventos o no eventos o de 10 préstamos: usa el WoE del tramo (-inf, 41.5)
-- orig_cltv: Missing con menos de 50 eventos o no eventos o de 10 préstamos: usa el WoE del tramo [38.5, 48.5)
-- num_units_group: Missing con menos de 50 eventos o no eventos o de 10 préstamos: usa el WoE del tramo 2
-- property_type: Missing con menos de 50 eventos o no eventos o de 10 préstamos: usa el WoE del tramo CP, PU
-- loan_purpose: Missing con menos de 50 eventos o no eventos o de 10 préstamos: usa el WoE del tramo C
-- num_borrowers_group: Missing con menos de 50 eventos o no eventos o de 10 préstamos: usa el WoE del tramo 1
-- first_time_homebuyer: Missing con menos de 50 eventos o no eventos o de 10 préstamos: usa el WoE del tramo Y
-- channel_group: Missing con menos de 50 eventos o no eventos o de 10 préstamos: usa el WoE del tramo retail
+- classic_fico, tramo [696.5, 725.5), incluye Missing: incluye el Missing, con menos de 50 eventos o no eventos o de 10 préstamos: fusionado con el tramo de WoE más cercano (decisión 63)
+- orig_ltv, tramo (-inf, 41.5), incluye Missing: incluye el Missing, con menos de 50 eventos o no eventos o de 10 préstamos: fusionado con el tramo de WoE más cercano (decisión 63)
+- orig_cltv, tramo [38.5, 48.5), incluye Missing: incluye el Missing, con menos de 50 eventos o no eventos o de 10 préstamos: fusionado con el tramo de WoE más cercano (decisión 63)
+- num_units_group, tramo 2, incluye Missing: incluye el Missing, con menos de 50 eventos o no eventos o de 10 préstamos: fusionado con el tramo de WoE más cercano (decisión 63)
+- property_type, tramo CP, PU, incluye Missing: incluye el Missing, con menos de 50 eventos o no eventos o de 10 préstamos: fusionado con el tramo de WoE más cercano (decisión 63)
+- loan_purpose, tramo C, incluye Missing: incluye el Missing, con menos de 50 eventos o no eventos o de 10 préstamos: fusionado con el tramo de WoE más cercano (decisión 63)
+- num_borrowers_group, tramo 1, incluye Missing: incluye el Missing, con menos de 50 eventos o no eventos o de 10 préstamos: fusionado con el tramo de WoE más cercano (decisión 63)
+- first_time_homebuyer, tramo Y, incluye Missing: incluye el Missing, con menos de 50 eventos o no eventos o de 10 préstamos: fusionado con el tramo de WoE más cercano (decisión 63)
+- channel_group, tramo retail, incluye Missing: incluye el Missing, con menos de 50 eventos o no eventos o de 10 préstamos: fusionado con el tramo de WoE más cercano (decisión 63)
 - in_forbearance_model: binaria con una categoría sin los mínimos de la decisión 55; tramo único, IV 0
-- property_type: categorías fusionadas por los mínimos de la decisión 55 (o por max_n_bins); grupos: CP, PU | SF | CO | MH
+- property_type: categorías fusionadas por los mínimos de la decisión 55 (o por max_n_bins); grupos: CP, PU, incluye Missing | SF | CO | MH
 
 ## Segmento `delinquent`
 
@@ -106,8 +106,8 @@
 - ltv_indexed: obligatoria; no pasaría PSI máximo 0.650 >= 0.25. Se mantiene (decisión 43)
 - upb_ratio: exenta de F2 (decisión 59); no lo pasaría: PSI máximo 0.796 en 2002 >= 0.25. Motivo: composición: el saldo amortizado sigue a la antigüedad, así que hereda el cambio de madurez de la cartera; la variable se define igual todos los años
 - loan_age_months: exenta de F2 (decisión 59); no lo pasaría: PSI máximo 2.931 en 2002 >= 0.25. Motivo: composición: cartera inmadura al inicio del desarrollo (antigüedad media de 17 meses en 2002-03 frente a ~48 desde 2013); la variable se define igual todos los años
-- classic_fico: Missing con menos de 50 eventos o no eventos o de 10 préstamos: usa el WoE del tramo (-inf, 737.5)
-- num_units_group: Missing con menos de 50 eventos o no eventos o de 10 préstamos: usa el WoE del tramo 2
-- num_borrowers_group: Missing con menos de 50 eventos o no eventos o de 10 préstamos: usa el WoE del tramo 1
-- first_time_homebuyer: Missing con menos de 50 eventos o no eventos o de 10 préstamos: usa el WoE del tramo N
+- classic_fico, tramo (-inf, 737.5), incluye Missing: incluye el Missing, con menos de 50 eventos o no eventos o de 10 préstamos: fusionado con el tramo de WoE más cercano (decisión 63)
+- num_units_group, tramo 2, incluye Missing: incluye el Missing, con menos de 50 eventos o no eventos o de 10 préstamos: fusionado con el tramo de WoE más cercano (decisión 63)
+- num_borrowers_group, tramo 1, incluye Missing: incluye el Missing, con menos de 50 eventos o no eventos o de 10 préstamos: fusionado con el tramo de WoE más cercano (decisión 63)
+- first_time_homebuyer, tramo N, incluye Missing: incluye el Missing, con menos de 50 eventos o no eventos o de 10 préstamos: fusionado con el tramo de WoE más cercano (decisión 63)
 - property_type: categorías fusionadas por los mínimos de la decisión 55 (o por max_n_bins); grupos: CP, SF | PU | MH | CO

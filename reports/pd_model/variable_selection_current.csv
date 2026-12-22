@@ -1,0 +1,36 @@
+step,variable,decision,gini_mean,gain_pp,gini_2006,gini_2009,gini_2012,gini_2015,gini_2018,folds_improved,folds_wrong_sign,folds_constant,max_vif,max_vif_variable,reason
+0,ltv_indexed,forced,0.322611,,0.359531,0.457161,0.408492,0.254964,0.132908,,0,0,1.0,ltv_indexed,obligatoria (decisión 43)
+1,channel_group,not_best,0.324813,0.220193,0.367502,0.477057,0.415007,0.24619,0.118309,3,0,0,1.001856,ltv_indexed,classic_fico tiene más Gini medio
+1,classic_fico,added,0.504558,18.194726,0.585619,0.546523,0.544219,0.457566,0.388865,5,0,0,1.018189,ltv_indexed,
+1,loan_age_months,not_best,0.312178,-1.043309,0.334538,0.47726,0.411234,0.235783,0.102074,2,0,0,1.025707,ltv_indexed,classic_fico tiene más Gini medio
+1,loan_purpose,not_best,0.327176,0.456479,0.343623,0.469379,0.43205,0.2711,0.119727,3,0,0,1.000062,ltv_indexed,classic_fico tiene más Gini medio
+1,mi_pct,out_sign,0.323577,0.096555,0.3651,0.453204,0.412118,0.254672,0.132787,2,2,0,1.247627,ltv_indexed,coeficiente con signo incorrecto: mi_pct
+1,num_borrowers_group,not_best,0.372762,5.015092,0.430314,0.475472,0.433051,0.304297,0.220675,5,0,0,1.006268,ltv_indexed,classic_fico tiene más Gini medio
+1,orig_dti,not_best,0.361827,3.921577,0.393772,0.495996,0.440884,0.30444,0.174042,5,0,0,1.029545,ltv_indexed,classic_fico tiene más Gini medio
+1,orig_loan_term,not_best,0.337562,1.495148,0.366517,0.466206,0.426632,0.280331,0.148126,5,0,0,1.209879,ltv_indexed,classic_fico tiene más Gini medio
+1,sato,not_best,0.354457,3.184575,0.417957,0.474506,0.416817,0.286618,0.176385,5,0,0,1.020698,ltv_indexed,classic_fico tiene más Gini medio
+1,upb_ratio,out_sign,0.335315,1.270406,0.363401,0.447887,0.437998,0.282718,0.144572,4,3,0,1.391012,ltv_indexed,coeficiente con signo incorrecto: upb_ratio
+2,channel_group,not_best,0.502601,-0.195716,0.588312,0.552724,0.544376,0.448577,0.379017,3,0,0,1.020022,classic_fico,num_borrowers_group tiene más Gini medio
+2,loan_age_months,not_best,0.496616,-0.794221,0.573254,0.5503,0.538928,0.446824,0.373774,1,0,0,1.045148,ltv_indexed,num_borrowers_group tiene más Gini medio
+2,loan_purpose,not_best,0.502839,-0.17195,0.583099,0.547451,0.550488,0.459968,0.373188,3,0,0,1.028179,classic_fico,num_borrowers_group tiene más Gini medio
+2,mi_pct,out_sign,0.504111,-0.044757,0.586135,0.541465,0.546049,0.460233,0.386671,3,3,0,1.259379,ltv_indexed,coeficiente con signo incorrecto: mi_pct
+2,num_borrowers_group,added,0.533803,2.92451,0.622236,0.557491,0.56054,0.485558,0.443192,5,0,0,1.02523,ltv_indexed,
+2,orig_dti,not_best,0.513189,0.863096,0.591122,0.558831,0.552381,0.470626,0.392985,5,0,0,1.053225,orig_dti,num_borrowers_group tiene más Gini medio
+2,orig_loan_term,not_best,0.508746,0.418766,0.586886,0.549419,0.55258,0.461685,0.39316,5,0,0,1.22526,ltv_indexed,num_borrowers_group tiene más Gini medio
+2,sato,not_best,0.510341,0.578252,0.605391,0.54816,0.540575,0.465489,0.39209,4,0,0,1.03557,ltv_indexed,num_borrowers_group tiene más Gini medio
+2,upb_ratio,out_sign,0.50713,0.257193,0.586696,0.545276,0.548272,0.462917,0.39249,4,3,0,1.413964,ltv_indexed,coeficiente con signo incorrecto: upb_ratio
+3,channel_group,not_best,0.531142,-0.266106,0.62376,0.56439,0.559874,0.476462,0.431226,2,0,0,1.026461,ltv_indexed,orig_dti tiene más Gini medio
+3,loan_age_months,not_best,0.527495,-0.630787,0.613195,0.562052,0.554158,0.475507,0.432565,1,0,0,1.052351,ltv_indexed,orig_dti tiene más Gini medio
+3,loan_purpose,not_best,0.531596,-0.220704,0.619359,0.55996,0.565207,0.48549,0.427966,2,0,0,1.029492,classic_fico,orig_dti tiene más Gini medio
+3,mi_pct,out_sign,0.53447,0.066654,0.624506,0.555506,0.561595,0.487068,0.443674,4,3,0,1.264179,ltv_indexed,coeficiente con signo incorrecto: mi_pct
+3,orig_dti,added,0.540143,0.633967,0.625716,0.569056,0.566457,0.494879,0.444608,5,0,0,1.064317,orig_dti,
+3,orig_loan_term,not_best,0.535623,0.181989,0.621324,0.562482,0.565286,0.486578,0.442447,3,0,0,1.22769,ltv_indexed,orig_dti tiene más Gini medio
+3,sato,out_sign,0.537328,0.352451,0.634908,0.56032,0.556258,0.490623,0.444529,4,0,0,1.041179,ltv_indexed,coeficiente con signo incorrecto: sato
+3,upb_ratio,out_sign,0.53583,0.202626,0.62277,0.557982,0.563748,0.489513,0.445135,5,3,0,1.419878,ltv_indexed,coeficiente con signo incorrecto: upb_ratio
+4,channel_group,not_best,0.537664,-0.247937,0.625754,0.573133,0.566521,0.487423,0.435487,3,0,0,1.06745,orig_dti,sato tiene más Gini medio
+4,loan_age_months,not_best,0.534473,-0.566985,0.617312,0.57159,0.56028,0.48723,0.435954,1,0,0,1.073787,ltv_indexed,sato tiene más Gini medio
+4,loan_purpose,not_best,0.537628,-0.251494,0.622819,0.569025,0.570861,0.494844,0.430591,1,0,0,1.067079,orig_dti,sato tiene más Gini medio
+4,mi_pct,out_sign,0.540376,0.023321,0.626621,0.565829,0.568053,0.496387,0.444992,4,3,0,1.288198,ltv_indexed,coeficiente con signo incorrecto: mi_pct
+4,orig_loan_term,not_best,0.541351,0.120815,0.623446,0.571744,0.570882,0.495511,0.445173,4,0,0,1.239129,ltv_indexed,sato tiene más Gini medio
+4,sato,below_min_gain,0.543565,0.34222,0.638204,0.569863,0.562247,0.500926,0.446585,4,0,0,1.06459,orig_dti,la mejor del paso no mejora lo suficiente
+4,upb_ratio,out_sign,0.54257,0.242677,0.625829,0.569122,0.570291,0.499627,0.447979,5,3,0,1.432746,ltv_indexed,coeficiente con signo incorrecto: upb_ratio

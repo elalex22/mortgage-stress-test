@@ -1,7 +1,6 @@
 variable,kind,trend,bin,bin_kind,rows,loans,defaults,default_rate,woe,iv,note
-classic_fico,numeric,descending,"(-inf, 737.5)",regular,40235,14622,13176,0.327476,-0.008456,6e-05,
+classic_fico,numeric,descending,"(-inf, 737.5), incluye Missing",regular,40305,14656,13199,0.327478,-0.008464,6e-05,"incluye el Missing, con menos de 50 eventos o no eventos o de 10 préstamos: fusionado con el tramo de WoE más cercano (decisión 63)"
 classic_fico,numeric,descending,"[737.5, inf)",regular,7988,4499,2526,0.316224,0.0431,0.000305,
-classic_fico,numeric,descending,Missing,missing,70,34,23,0.328571,-0.008456,0.0,"Missing con menos de 50 eventos o no eventos o de 10 préstamos: usa el WoE del tramo (-inf, 737.5)"
 orig_ltv,numeric,ascending,"(-inf, 57.5)",regular,6291,2603,1613,0.256398,0.336696,0.013826,
 orig_ltv,numeric,ascending,"[57.5, 63.5)",regular,2834,1104,869,0.306634,0.087826,0.000446,
 orig_ltv,numeric,ascending,"[63.5, 68.5)",regular,2988,1209,946,0.3166,0.041364,0.000105,
@@ -66,10 +65,9 @@ loan_age_months,numeric,peak,"[54.5, 75.5)",regular,7301,3858,2273,0.311327,0.06
 loan_age_months,numeric,peak,"[75.5, 100.5)",regular,5429,2573,1575,0.290109,0.166778,0.003032,
 loan_age_months,numeric,peak,"[100.5, 125.5)",regular,3094,1365,820,0.265029,0.291913,0.00516,
 loan_age_months,numeric,peak,"[125.5, inf)",regular,2525,959,567,0.224554,0.511241,0.012302,
-num_units_group,categorical,,3-4,regular,*,*,*,,,,
+num_units_group,categorical,,3-4,regular,305,115,98,0.321311,0.019673,2e-06,
 num_units_group,categorical,,1,regular,47108,18648,15307,0.324934,0.003109,9e-06,
-num_units_group,categorical,,2,regular,879,391,319,0.362912,-0.165333,0.000511,
-num_units_group,categorical,,Missing,missing,<10,<10,<10,,,,Missing con menos de 50 eventos o no eventos o de 10 préstamos: usa el WoE del tramo 2
+num_units_group,categorical,,"2, incluye Missing",regular,880,392,320,0.363636,-0.168463,0.000531,"incluye el Missing, con menos de 50 eventos o no eventos o de 10 préstamos: fusionado con el tramo de WoE más cercano (decisión 63)"
 occupancy_status,categorical,,S,regular,1400,683,437,0.312143,0.062042,0.00011,
 occupancy_status,categorical,,P,regular,44470,17310,14427,0.324421,0.00545,2.7e-05,
 occupancy_status,categorical,,I,regular,2423,1162,861,0.355345,-0.132451,0.0009,
@@ -80,12 +78,10 @@ property_type,categorical,,CO,regular,2501,1260,949,0.379448,-0.236188,0.002999,
 loan_purpose,categorical,,N,regular,15958,6363,4758,0.298158,0.128008,0.005289,
 loan_purpose,categorical,,P,regular,14978,6346,5005,0.334157,-0.038634,0.000466,
 loan_purpose,categorical,,C,regular,17357,6446,5962,0.343493,-0.08031,0.00235,
-num_borrowers_group,binary,,1,regular,26410,10483,8969,0.339606,-0.063029,0.002196,
-num_borrowers_group,binary,,2+,regular,*,*,*,,,,
-num_borrowers_group,binary,,Missing,missing,<10,<10,<10,,,,Missing con menos de 50 eventos o no eventos o de 10 préstamos: usa el WoE del tramo 1
-first_time_homebuyer,binary,,N,regular,43664,17241,14079,0.32244,0.014505,0.00019,
+num_borrowers_group,binary,,"1, incluye Missing",regular,26416,10486,8973,0.33968,-0.06336,0.00222,"incluye el Missing, con menos de 50 eventos o no eventos o de 10 préstamos: fusionado con el tramo de WoE más cercano (decisión 63)"
+num_borrowers_group,binary,,2+,regular,21877,8669,6752,0.308635,0.078432,0.002748,
+first_time_homebuyer,binary,,"N, incluye Missing",regular,43751,17264,14096,0.322187,0.015661,0.000222,"incluye el Missing, con menos de 50 eventos o no eventos o de 10 préstamos: fusionado con el tramo de WoE más cercano (decisión 63)"
 first_time_homebuyer,binary,,Y,regular,4542,1891,1629,0.358653,-0.146861,0.002078,
-first_time_homebuyer,binary,,Missing,missing,87,23,17,0.195402,0.014505,1.5e-05,Missing con menos de 50 eventos o no eventos o de 10 préstamos: usa el WoE del tramo N
 is_relief_refinance,binary,,false,regular,44806,17552,14678,0.32759,-0.008973,7.5e-05,
 is_relief_refinance,binary,,true,regular,3487,1603,1047,0.300258,0.117991,0.000984,
 judicial_state,binary,,false,regular,26221,10732,8378,0.319515,0.027924,0.000421,
