@@ -12,6 +12,7 @@ from datetime import date
 import duckdb
 import pytest
 from fixtures.interim import CONFIG
+from fixtures.pd_schema import MODELING_TYPES, parquet_types
 from fixtures.target import (
     BOOK_VINTAGE,
     NO_CANDIDATE,
@@ -493,6 +494,14 @@ def outputs(book, tmp_path_factory):
         )
         built[variant] = (report, read_table(root / "processed", variant))
     return root, built
+
+
+@pytest.mark.parametrize("variant", VARIANTS)
+def test_modeling_table_has_the_real_types(outputs, variant):
+    """Los tipos que suponen los fixtures de la Fase 2 son los que escribe este código."""
+    root, _ = outputs
+    path = table_partition(root / "processed", variant) / PARQUET_NAME
+    assert parquet_types(path) == MODELING_TYPES
 
 
 @pytest.mark.parametrize("variant", VARIANTS)

@@ -509,7 +509,7 @@ def test_v16_dev_never_opens_the_test_or_the_oot(dev, root, tables, tmp_path):
     )
     used = train_loan & (pl.col("snapshot_date") <= date(2018, 12, 1))
     broken = tables["main"].with_columns(
-        default_12m=pl.when(used).then(pl.col("default_12m")).otherwise(True),
+        default_12m=pl.when(used).then(pl.col("default_12m")).otherwise(1),
         ltv_indexed=pl.when(used).then(pl.col("ltv_indexed")).otherwise(999.0),
     )
     write_variant(tmp_path / "processed", broken, "main")

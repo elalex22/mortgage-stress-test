@@ -377,7 +377,7 @@ def test_small_missing_is_merged_with_the_nearest_bin():
     assert "decisión 63" in merged.note
 
     # El anfitrión es el de WoE más cercano al del Missing, los dos sin fusionar.
-    e, ne = int(data["default_12m"].sum()), int((~data["default_12m"]).sum())
+    e, ne = int(data["default_12m"].sum()), int((1 - data["default_12m"]).sum())
     smoothed = math.log(
         ((30 - missing_events + 0.5) / ne) / ((missing_events + 0.5) / e)
     )
@@ -421,7 +421,7 @@ def test_published_woe_adds_nothing_to_the_published_counts():
         assert b.woe == pytest.approx(woe_from_counts(b, data), abs=1e-12)
     by_hand = sum(
         (
-            b.non_events / int((~data["default_12m"]).sum())
+            b.non_events / int((1 - data["default_12m"]).sum())
             - b.events / int(data["default_12m"].sum())
         )
         * b.woe
@@ -515,7 +515,7 @@ def test_b10_fold_binning_only_sees_its_train():
         [
             train,
             test.with_columns(
-                pl.lit(99.0).alias("x"), pl.lit(True).alias("default_12m")
+                pl.lit(99.0).alias("x"), pl.lit(1, pl.Int8).alias("default_12m")
             ),
         ]
     )

@@ -8,6 +8,7 @@ from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 
+import duckdb
 import lightgbm as lgb
 import numpy as np
 import polars as pl
@@ -16,13 +17,18 @@ from fixtures.pd_challenger import (
     CHALLENGER_BLOCK,
     challenger_config,
     panel,
+    real_candidates_config,
     with_variables,
 )
-from fixtures.pd_train import features_table, write_features
+from fixtures.pd_schema import FEATURES_TYPES, parquet_types
+from fixtures.pd_train import features_table, with_candidates, write_features
+from fixtures.pd_validate import validation_table, write_variant
 from sklearn.isotonic import IsotonicRegression
 
 from mortgage_stress_test.pd.binning import fit_segment
 from mortgage_stress_test.pd.challenger import (
+    BINARY_VALUES,
+    BOOLEAN_VALUES,
     ChallengerError,
     Encoder,
     GridRow,
@@ -41,15 +47,21 @@ from mortgage_stress_test.pd.challenger import (
 )
 from mortgage_stress_test.pd.config import GridConfig, load_phase2_config
 from mortgage_stress_test.pd.explain import explain, interaction_values
-from mortgage_stress_test.pd.sampling import cv_folds, hash_bucket
+from mortgage_stress_test.pd.sampling import (
+    DERIVED_COLUMNS,
+    DERIVED_FROM,
+    cv_folds,
+    hash_bucket,
+    load_rows,
+)
 from mortgage_stress_test.pd.selection import fit_logit, gini
 from mortgage_stress_test.pd.train import InputError, train
 from mortgage_stress_test.pd.train_challenger import main, train_challenger
-from mortgage_stress_test.pd.validate import load_models
+from mortgage_stress_test.pd.validate import load_models, validate
 
 REPO = Path(__file__).parents[1]
 CONFIG = load_phase2_config(REPO / "configs" / "phase2.yaml")
-SLOW_FIXTURES = {"root", "trained", "rare_history", "xor"}
+SLOW_FIXTURES = {"root", "trained", "rare_history", "xor", "wide"}
 ONE = Hyperparameters(num_leaves=7, min_data_in_leaf=50, trees=20)
 
 
@@ -80,7 +92,7 @@ MIXED = with_variables(TEST_CONFIG, trends=("x", "z"), categorical=("kind",), bi
 NAMES = ("x", "z", "kind", "flag")
 
 
-# --- Matriz y variables (L01 y L02) ---------------------------------------------------------------------------------
+# --- Matriz (L01) ---------------------------------------------------------------------------------
 
 
 def test_l01_matrix_codes_from_1_and_keeps_nulls():
@@ -94,6 +106,111 @@ def test_l01_matrix_codes_from_1_and_keeps_nulls():
     )
     assert encoder.categories == {"kind": ("a", "b")}
     assert encoder.categorical_positions == [1]
+
+
+# --- Tipos de la tabla real (L16-L18) --------------------------------------------------------------------------------
+
+REAL = real_candidates_config(CONFIG)
+
+
+@pytest.mark.parametrize("variant", ["main", "strict"])
+def test_l16_synthetic_tables_have_the_real_types(tmp_path, variant):
+    """Un fixture con otros tipos oculta errores: con todas las binarias booleanas, el fallo solo salió en `dev`."""
+    table = with_candidates(validation_table(400, 200, variant))
+    found = parquet_types(write_variant(tmp_path, table, variant))
+    assert found == {name: FEATURES_TYPES[name] for name in found}
+    # Y tienen todas las columnas de las que salen las candidatas reales.
+    needed = {DERIVED_FROM.get(name, name) for name in CONFIG.binning.candidates}
+    assert needed <= set(found)
+
+
+@pytest.fixture(scope="module")
+def typed_rows(tmp_path_factory):
+    """Filas del train leídas como en la ejecución real, con las columnas de A, B y C."""
+    root = tmp_path_factory.mktemp("typed")
+    path = write_features(root, with_candidates(features_table(3_000)))
+    with duckdb.connect() as connection:
+        return load_rows(connection, REAL, f"read_parquet('{path.as_posix()}')", REAL.binning.candidates, segment="current")  # fmt: skip
+
+
+def test_l16_every_real_candidate_is_encoded(typed_rows):
+    names = REAL.binning.candidates
+    encoder = Encoder.fit(typed_rows, names, REAL)
+    matrix = encoder.matrix(typed_rows)
+    for i, name in enumerate(names):
+        column = typed_rows[name]
+        assert np.isnan(matrix[:, i]).sum() == column.null_count(), name
+        if name in REAL.binning.binary:
+            zero, one = BINARY_VALUES.get(name, BOOLEAN_VALUES)
+            codes = column.cast(pl.String).replace_strict({zero: 0.0, one: 1.0})
+            np.testing.assert_array_equal(matrix[:, i], codes.to_numpy())
+        elif name not in REAL.binning.categorical:
+            np.testing.assert_array_equal(matrix[:, i], column.cast(pl.Float32).to_numpy())  # fmt: skip
+
+
+def test_l17_binary_codes_follow_the_scorecard_bins(typed_rows):
+    """El 0 es el primer tramo de la scorecard y el 1, el segundo, con el mismo texto."""
+    params = replace(REAL.binning, min_bin_n_event=0)
+    text = {n for n in REAL.binning.binary if FEATURES_TYPES.get(n) != "BOOLEAN"}
+    assert set(BINARY_VALUES) == text
+    for name in REAL.binning.binary:
+        if name == "in_forbearance_model":  # constante en el desarrollo sintético
+            continue
+        variable = fit_segment(typed_rows, params, "current", names=[name]).variables[name]  # fmt: skip
+        found = tuple(c for group in variable.groups for c in group)
+        assert found == BINARY_VALUES.get(name, BOOLEAN_VALUES), name
+
+
+def test_l17_binary_codes_match_the_code_that_derives_them():
+    for name in set(BINARY_VALUES) & set(DERIVED_COLUMNS):
+        found = re.findall(r"THEN '([^']+)'", DERIVED_COLUMNS[name])
+        assert tuple(found) == BINARY_VALUES[name]
+
+
+def test_l18_unexpected_values_are_a_clear_error():
+    encoder = Encoder.fit(
+        pl.DataFrame({"first_time_homebuyer": ["N", None]}),
+        ("first_time_homebuyer",),
+        REAL,
+    )
+    good = pl.DataFrame({"first_time_homebuyer": ["Y", "N", None]})
+    np.testing.assert_array_equal(encoder.matrix(good)[:, 0], [1, 0, np.nan])
+    for bad in ("9", "y", ""):
+        frame = pl.DataFrame({"first_time_homebuyer": ["Y", bad]})
+        with pytest.raises(ChallengerError, match="first_time_homebuyer.*N.*Y"):
+            encoder.matrix(frame)
+    frame = pl.DataFrame({"classic_fico": ["700"]})
+    with pytest.raises(ChallengerError, match="classic_fico.*String"):
+        Encoder.fit(frame, ("classic_fico",), REAL).matrix(frame)
+
+
+@pytest.fixture(scope="module")
+def wide(tmp_path_factory):
+    """Los tres comandos con las 24 candidatas reales y los tipos de la tabla real."""
+    root = tmp_path_factory.mktemp("wide")
+    for variant in ("main", "strict"):
+        table = with_candidates(validation_table(6_000, 2_500, variant))
+        write_variant(root / "processed", table, variant)
+    block = replace(REAL.validation, bootstrap_replicates=20)
+    config = replace(REAL, validation=block)
+    paths = (root / "processed", root / "reports", root / "models")
+    train(config, *paths)
+    train_challenger(config, *paths)
+    return validate(config, *paths), root
+
+
+def test_l16_the_three_commands_run_with_the_real_types(wide):
+    report, root = wide
+    published = json.loads((root / "reports" / "challenger_models.json").read_text(encoding="utf-8"))  # fmt: skip
+    used = {(m["variant"], m["segment"]): m["variables"] for m in published["models"]}
+    # El caso que falló: una binaria de texto en la scorecard de `current` y, por tanto, en A.
+    assert "num_borrowers_group" in used["a", "current"]
+    assert used["b", "current"] == used["b", "delinquent"] == list(CONFIG.binning.candidates)  # fmt: skip
+    assert len(used["c", "current"]) == 22
+    assert ("oot_normal", "current") in report.results.challengers["lgbm_b"]
+
+
+# --- Variables de cada variante (L02) --------------------------------------------------------------------------------
 
 
 def fake_cards():
@@ -173,7 +290,7 @@ def test_l04_a_fold_does_not_see_its_test_year():
     fold = cv_folds(MIXED, [2012])[0]
     late = pl.col("snapshot_date") >= fold.test_from
     broken = frame.with_columns(
-        default_12m=pl.when(late).then(True).otherwise(pl.col("default_12m")),
+        default_12m=pl.when(late).then(1).otherwise(pl.col("default_12m")),
         x=pl.when(late).then(99.0).otherwise(pl.col("x")),
     )
     models = [booster_of(fold.split(f)[0])[1].model_to_string() for f in (frame, broken)]  # fmt: skip
@@ -451,7 +568,11 @@ def test_l03_only_train_and_calibration_are_used(root, trained, tmp_path):
 
     def corrupt(where):
         return table.with_columns(
-            default_12m=pl.col("default_12m") ^ where,  # invertido donde `where`
+            # Invertido donde `where`.
+            default_12m=pl.when(where)
+            .then(1 - pl.col("default_12m"))
+            .otherwise(pl.col("default_12m"))
+            .cast(pl.Int8),
             ltv_indexed=pl.when(where).then(999.0).otherwise(pl.col("ltv_indexed")),
         )
 

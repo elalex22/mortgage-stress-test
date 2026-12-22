@@ -1162,6 +1162,28 @@ la regla de lectura ni las expectativas.
 - **Primeros folds de `delinquent`.** Pueden no tener filas para ninguna división. El modelo es entonces constante y su Gini, 0. No es
   un error: penaliza a esa combinación en la rejilla.
 
+### Error de código detectado en `dev`: binarias de texto (2026-12-22)
+
+**Qué pasó.** La primera ejecución de `train_challenger --mode dev` falló al convertir `num_borrowers_group` (`1`, `2+`) en número.
+No llegó a producir ningún resultado. El prerregistro no cambia: ni variantes, ni rejilla, ni lectura, ni expectativas.
+
+**Causa.** El código suponía que toda binaria es booleana o 0/1. En la tabla real, tres son texto: `num_borrowers_group`,
+`first_time_homebuyer` y `channel_group`. `num_borrowers_group` está en la scorecard de `current`, así que fallaba ya en LGBM-A; las
+otras dos habrían fallado en B y C.
+
+**Por qué no lo vieron los tests.** La única binaria de los fixtures era booleana. Además, FICO, DTI y el default tenían otros tipos
+que en la tabla real.
+
+**Corrección.**
+
+- **Correspondencia declarada** en `BINARY_VALUES`, que se publica con cada modelo en `challenger_models.json`. La scorecard no usa
+  0/1, sino un WoE por valor; lo que comparten es el texto de cada valor y el orden de los tramos (test L17). A los árboles les da
+  igual cuál sea el 0: el orden solo cuenta para poder leer los resultados.
+- **Un valor no previsto es un error,** también una numérica que llegue como texto. Se comprueba nada más leer las filas de train y de
+  calibración, antes de la rejilla.
+- **Tipos reales en los tests** (`tests/fixtures/pd_schema.py`, solo nombres y tipos). Se comparan con ellos las tablas sintéticas y
+  lo que escribe el código de las dos fases. Otro test ejecuta los tres comandos con las 24 candidatas (L16).
+
 ## Detalles fijados al redactar
 
 No se preguntaron en la entrevista; se comunicaron al usuario y se pueden cambiar.

@@ -505,9 +505,12 @@ campeón.
 | B | `current`, `delinquent` | Las 24 candidatas de §4.2, sin aplicar F1-F3 |
 | C | `current` | Las de B sin `challenger.history_variables` (`max_delinquency_12m`, `months_delinquent_12m`) |
 
-- **Matriz de entrada:** variables en bruto, no WoE. Numéricas tal cual; binarias como 0/1; las categóricas de `binning.categorical`,
-  nativas y codificadas **desde 1**. Los nulos y las categorías no vistas en el train van como `NaN`: nunca se imputa. Una variable de
+- **Matriz de entrada:** variables en bruto, no WoE. Numéricas tal cual; las categóricas de `binning.categorical`, nativas y
+  codificadas **desde 1**. Los nulos y las categorías no vistas en el train van como `NaN`: nunca se imputa. Una variable de
   `FORBIDDEN_PREDICTORS` es un error.
+- **Binarias:** 0/1 con una correspondencia declarada (`BINARY_VALUES`), en el orden de los tramos de la scorecard:
+  `num_borrowers_group` (`1`, `2+`), `first_time_homebuyer` (`N`, `Y`), `channel_group` (`retail`, `tpo`) y, en las booleanas,
+  (`false`, `true`). Otro valor es un error, no un nulo.
 - **Sin restricciones monótonas.** Sin muestreo de filas ni de columnas.
 - **Rejilla por segmento** (configs/): `num_leaves` × `min_data_in_leaf`, con `learning_rate` fijo. Cada combinación se ajusta una vez
   por fold con el máximo de árboles, y se mide con los primeros 50, 100, 200, 400, 800 y 1.600. Gana el mayor **Gini medio en los folds
@@ -1070,6 +1073,9 @@ Missing fusionado, Relief Refinance y categorías no vistas. K06-K08 están en `
 | L13 | Score a 3 decimales frente al exacto | El Gini cambia < 0,01 pp |
 | L14 | Validación con y sin retador | Las filas de la scorecard en `metrics.csv` y `verdict.csv` son idénticas |
 | L15 | SHA-256 distinto, o falta un modelo | Código 2 y nada escrito |
+| L16 | Tipos de la tabla real (`fixtures/pd_schema.py`) | Los fixtures y el código de las dos fases tienen esos tipos; las 24 candidatas se codifican; los tres comandos funcionan con ellas |
+| L17 | Correspondencia de las binarias | La misma que los tramos de la scorecard y que el código que las deriva |
+| L18 | Binaria con un valor no previsto; numérica que llega como texto | Error con la variable, el valor o el tipo |
 
 ### 11.8 Métricas y veredicto (`test_pd_validation.py`)
 

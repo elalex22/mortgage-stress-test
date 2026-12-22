@@ -24,6 +24,7 @@ from fixtures.pd_external import (
     write_state_csv,
     write_zip3_xlsx,
 )
+from fixtures.pd_schema import FEATURES_TYPES, NEW_TYPES, parquet_types
 
 from mortgage_stress_test.data.disclosure import SMALL
 from mortgage_stress_test.data.target import PARQUET_NAME, table_partition
@@ -467,6 +468,14 @@ def run_main(
             *(["--config", str(config)] if config else []),
         ]
     )
+
+
+def test_new_columns_have_the_real_types(pipeline, tmp_path):
+    assert run_main(pipeline, tmp_path) == 0
+    path = features_partition(pipeline["processed"], "main") / PARQUET_NAME
+    found = parquet_types(path)
+    assert found == {name: FEATURES_TYPES[name] for name in found}
+    assert set(NEW_TYPES) <= set(found)
 
 
 def test_main_writes_features_and_reports_without_loan_ids(pipeline, tmp_path, capsys):

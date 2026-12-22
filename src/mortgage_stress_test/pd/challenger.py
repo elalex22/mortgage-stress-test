@@ -11,7 +11,8 @@ historial de mora, solo en `current`).
 calibración. Este módulo nunca lee el test in-time ni el OOT: recibe las filas ya elegidas.
 
 **Matriz de entrada.** Variables en bruto. Los nulos van como `NaN`, que LightGBM trata de forma nativa. Las categóricas
-se codifican desde 1, porque `shap` calcula `1 << (código − 1)` y con el 0 daría interacciones erróneas.
+se codifican desde 1, porque `shap` calcula `1 << (código − 1)` y con el 0 daría interacciones erróneas. Las binarias son
+0/1 según `BINARY_VALUES`; un valor que no está ahí es un error, no un nulo.
 
 **Score.** El log-odds sin calibrar, a 3 decimales. LightGBM da casi un valor distinto por fila, y el bootstrap agrupa las
 filas por score (`pd/metrics.py`): sin redondear no cabría en memoria.
@@ -45,6 +46,14 @@ CHALLENGER_DECIMALS = 3  # decimales del log-odds (decisión 72)
 MODELS_FILE = "challenger_models.json"
 # `shap` guarda las categorías de un corte como suma de potencias de 2 en un float32: 24 bits exactos.
 MAX_CATEGORIES = 24
+# Binarias: el primer valor es el 0 y el segundo, el 1. Son los textos y el orden de los tramos de la scorecard
+# (`pd/binning.py`). Las que no están aquí son booleanas en la tabla.
+BOOLEAN_VALUES = ("false", "true")
+BINARY_VALUES = {
+    "num_borrowers_group": ("1", "2+"),
+    "first_time_homebuyer": ("N", "Y"),
+    "channel_group": ("retail", "tpo"),
+}
 CHUNK = 500_000  # filas que se convierten y puntúan a la vez
 TIE = 10  # decimales con los que se comparan los Gini medios
 
@@ -87,13 +96,49 @@ def variables_for(
 # --- Matriz ---------------------------------------------------------------------------------------------------------
 
 
+def _binary_codes(column: pl.Series, values: tuple[str, str]) -> pl.Series:
+    """0 y 1 según `values`; el nulo sigue nulo. Falla si aparece otro valor."""
+    if column.dtype == pl.Boolean and values == BOOLEAN_VALUES:
+        return column.cast(pl.Float32)
+    text = column.cast(pl.String)
+    if unexpected := sorted(set(text.drop_nulls().unique()) - set(values)):
+        shown = ", ".join(repr(v) for v in unexpected[:5])
+        raise ChallengerError(
+            f"{column.name}: valor no previsto en una binaria: {shown} "
+            f"(se esperaba {values[0]!r} o {values[1]!r}; BINARY_VALUES en pd/challenger.py)"
+        )
+    return text.replace_strict(
+        {values[0]: 0.0, values[1]: 1.0}, default=None, return_dtype=pl.Float32
+    )
+
+
+def _numbers(column: pl.Series) -> pl.Series:
+    if not column.dtype.is_numeric():
+        raise ChallengerError(
+            f"{column.name}: se esperaba una numérica y la tabla la trae como {column.dtype}"
+        )
+    return column.cast(pl.Float32)
+
+
+def check_columns(
+    frame: pl.DataFrame, names: Sequence[str], config: Phase2Config
+) -> None:
+    """Falla si alguna variable no se puede codificar. Se llama nada más leer: la rejilla tarda más de una hora."""
+    for name in names:
+        if name in config.binning.binary:
+            _binary_codes(frame[name], BINARY_VALUES.get(name, BOOLEAN_VALUES))
+        elif name not in config.binning.categorical:
+            _numbers(frame[name])
+
+
 @dataclass(frozen=True, slots=True)
 class Encoder:
     """Convierte las filas en la matriz de LightGBM. `categories` son las vistas al ajustar; su código es la posición
-    más 1."""
+    más 1. `binaries` son los dos valores de cada binaria: el del 0 y el del 1."""
 
     names: tuple[str, ...]
     categories: dict[str, tuple[str, ...]]
+    binaries: dict[str, tuple[str, str]]
 
     @classmethod
     def fit(
@@ -108,7 +153,12 @@ class Encoder:
                         f"{name}: {len(seen)} categorías; shap solo admite {MAX_CATEGORIES}"
                     )
                 categories[name] = tuple(seen)
-        return cls(tuple(names), categories)
+        binaries = {
+            name: BINARY_VALUES.get(name, BOOLEAN_VALUES)
+            for name in names
+            if name in config.binning.binary
+        }
+        return cls(tuple(names), categories, binaries)
 
     @property
     def categorical_positions(self) -> list[int]:
@@ -123,7 +173,11 @@ class Encoder:
                 column = column.cast(pl.String).replace_strict(
                     codes, default=None, return_dtype=pl.Float32
                 )
-            result[:, i] = column.cast(pl.Float32).fill_null(float("nan")).to_numpy()
+            elif name in self.binaries:
+                column = _binary_codes(column, self.binaries[name])
+            else:
+                column = _numbers(column)
+            result[:, i] = column.fill_null(float("nan")).to_numpy()
         return result
 
 
@@ -514,6 +568,7 @@ def published_dict(
                 "segment": m.segment,
                 "variables": list(m.names),
                 "categories": {k: list(v) for k, v in m.encoder.categories.items()},
+                "binaries": {k: list(v) for k, v in m.encoder.binaries.items()},
                 "num_leaves": m.hyper.num_leaves,
                 "min_data_in_leaf": m.hyper.min_data_in_leaf,
                 "trees": m.hyper.trees,
@@ -605,6 +660,7 @@ def _read(block: dict, models_dir: Path, again: str) -> Challenger:
         encoder=Encoder(
             tuple(block["variables"]),
             {k: tuple(v) for k, v in block["categories"].items()},
+            {k: tuple(v) for k, v in block["binaries"].items()},
         ),
         booster=lgb.Booster(model_str=contents[0]),
         hyper=Hyperparameters(

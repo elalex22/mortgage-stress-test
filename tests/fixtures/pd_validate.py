@@ -44,13 +44,14 @@ def validation_table(
     helped = in_moratorium & pl.col("helped") & (pl.col("segment") == "delinquent")
     spared = pl.Series(rng.random(table.height) < 0.9)
     return table.with_columns(
-        loan_age_months=pl.col("age0"),
+        loan_age_months=pl.col("age0").cast(pl.Int16),
         in_forbearance=pl.when(pl.col("snapshot_date") >= date(2014, 3, 1)).then(
             helped
         ),
         default_12m=pl.when(helped)
-        .then(pl.lit(True) if variant == "strict" else pl.col("default_12m") & ~spared)
-        .otherwise(pl.col("default_12m")),
+        .then(pl.lit(1) if variant == "strict" else pl.col("default_12m") * ~spared)
+        .otherwise(pl.col("default_12m"))
+        .cast(pl.Int8),
     ).drop("age0", "helped")
 
 

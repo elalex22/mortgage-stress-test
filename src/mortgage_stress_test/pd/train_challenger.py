@@ -42,6 +42,7 @@ from mortgage_stress_test.pd.challenger import (
     Challenger,
     ChallengerError,
     GridRow,
+    check_columns,
     choose,
     edge_text,
     fit_challenger,
@@ -148,6 +149,8 @@ def train_challenger(
                 load_rows(connection, config, source, columns[segment], segment=segment, split=split)
                 for split in ("train", "calibration")
             )  # fmt: skip
+            for frame in (train, calibration):
+                check_columns(frame, columns[segment], config)
             for variant in (v for v, s in jobs if s == segment):
                 model, rows = fit_challenger(
                     variant,

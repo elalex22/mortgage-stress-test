@@ -36,6 +36,14 @@ def challenger_config(config: Phase2Config, mode: str = "full") -> Phase2Config:
     return replace(config, challenger=_challenger(CHALLENGER_BLOCK, config.binning))
 
 
+def real_candidates_config(config: Phase2Config) -> Phase2Config:
+    """Las 24 candidatas y el historial de configs/, con la rejilla mínima."""
+    block = CHALLENGER_BLOCK | {
+        "history_variables": list(config.challenger.history_variables)
+    }
+    return replace(config, challenger=_challenger(block, config.binning))
+
+
 def with_variables(config: Phase2Config, trends=(), categorical=(), binary=()):
     """Configuración cuyas candidatas son las columnas de `panel`."""
     binning = replace(
@@ -62,7 +70,7 @@ def panel(columns: dict, logit: np.ndarray, seed: int = 0) -> pl.DataFrame:
                 date(int(y), 3 * int(q) + 3, 1)
                 for y, q in zip(years, quarters, strict=True)
             ],
-            "default_12m": default,
+            "default_12m": default.astype(np.int8),
             **columns,
         }
     )

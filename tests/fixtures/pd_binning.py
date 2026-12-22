@@ -28,7 +28,7 @@ def frame(
     return pl.DataFrame(
         {
             "loan_id": loan_ids(n, rows_per_loan),
-            "default_12m": default.astype(bool),
+            "default_12m": default.astype(np.int8),
             **columns,
         }
     )
@@ -108,7 +108,7 @@ def with_missing(
     rng = np.random.default_rng(seed)
     head = data.head(rows).with_columns(
         pl.lit(None, dtype=data[column].dtype).alias(column),
-        pl.Series("default_12m", rng.random(rows) < rate),
+        pl.Series("default_12m", (rng.random(rows) < rate).astype(np.int8)),
     )
     return pl.concat([head, data.slice(rows)])
 
@@ -137,7 +137,7 @@ def yearly(
                     "x": x,
                     "stable": stable,
                     "drifting": drifting,
-                    "default_12m": _draw(rng, p),
+                    "default_12m": _draw(rng, p).astype(np.int8),
                 }
             )
         )
