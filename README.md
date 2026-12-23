@@ -197,7 +197,7 @@ pérdidas, frecuencia de las fechas de observación, umbrales de calidad) están
 ## Datos y licencia
 
 - **Fuente:** Freddie Mac Single-Family Loan-Level Dataset, Release 48 (octubre de 2026), ficheros de muestra:
-  50.000 préstamos elegidos al azar por año de concesión.
+  50.000 préstamos elegidos al azar por año de concesión. En total, 1.350.000 préstamos (27 cosechas de 50.000).
 - **Las condiciones de uso de Freddie Mac prohíben redistribuir los datos.** Este repositorio no contiene ningún
   dato de préstamos: `data/` está en `.gitignore`, las pruebas usan datos inventados (`tests/fixtures/`) y en
   `reports/` solo hay agregados.
