@@ -152,6 +152,15 @@ def _quote(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
+def read_frame(connection: duckdb.DuckDBPyConnection, query: str) -> pl.DataFrame:
+    """Resultado de una consulta como tabla de polars. Pasa por un Parquet temporal en lugar de `.pl()`, que necesitaría
+    pyarrow (como `features.load_frame`)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "rows.parquet"
+        connection.execute(f"COPY ({query}) TO {literal(path)} (FORMAT parquet)")
+        return pl.read_parquet(path)
+
+
 def load_rows(
     connection: duckdb.DuckDBPyConnection,
     config: Phase2Config,
@@ -164,8 +173,7 @@ def load_rows(
     """Filas de un segmento y un split (por defecto, el train del desarrollo) con `loan_id`, `snapshot_date`,
     `default_12m` y `columns`.
 
-    Pasa por un Parquet temporal en lugar de `.pl()`, que necesitaría pyarrow (como `features.load_frame`). El
-    `loan_id` solo se usa en memoria, para contar préstamos distintos por tramo; nunca se escribe.
+    El `loan_id` solo se usa en memoria, para contar préstamos distintos por tramo; nunca se escribe.
     """
     if split not in SPLITS:
         raise ValueError(f"split debe ser uno de {SPLITS}")
@@ -178,7 +186,4 @@ def load_rows(
         WHERE split = {literal(split)} AND segment = {literal(segment)} AND default_12m IS NOT NULL
         ORDER BY loan_id, snapshot_date
     """
-    with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "rows.parquet"
-        connection.execute(f"COPY ({query}) TO {literal(path)} (FORMAT parquet)")
-        return pl.read_parquet(path)
+    return read_frame(connection, query)

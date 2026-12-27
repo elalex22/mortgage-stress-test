@@ -1,7 +1,7 @@
 """Tablas de variables sintéticas para `pd.validate` (docs/SPEC_fase2.md §7 y §11.8).
 
 El desarrollo es la tabla de `fixtures.pd_train`. Se añaden préstamos con snapshots en el OOT (2019-12 a 2025-06), la
-antigüedad y el forbearance. En la moratoria, la mitad de los préstamos en mora está en forbearance y casi no acaba en
+antigüedad, el forbearance y el nivel del HPI. En la moratoria, la mitad de los préstamos en mora está en forbearance y casi no acaba en
 default: el overlay debe salir muy por debajo de 1. En `strict`, esos mismos préstamos sí cuentan como default.
 """
 
@@ -52,6 +52,9 @@ def validation_table(
         .then(pl.lit(1) if variant == "strict" else pl.col("default_12m") * ~spared)
         .otherwise(pl.col("default_12m"))
         .cast(pl.Int8),
+        hpi_level=pl.when(pl.col("age0") % 40 == 0)
+        .then(pl.lit("none"))
+        .otherwise(pl.lit("zip3")),
     ).drop("age0", "helped")
 
 

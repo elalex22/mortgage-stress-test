@@ -1391,3 +1391,15 @@ Fijados al implementar §4.5 y §5.1 (2026-12-22):
     cuesta la regla. Con VIF infinito no se puede ajustar y queda en blanco.
 29. **Empates** en el Gini medio: decide el orden alfabético.
 30. **Puntos sin redondear** en los JSON: así suman exactamente el score (K05). El resumen los muestra redondeados.
+
+Fijados al implementar `pd.score` (2026-12-27):
+
+31. **Se puntúa toda la tabla, desde 1999.** §2.1 pedía puntuar también lo anterior al desarrollo y §8.1 decía 2002-2025: se sigue la primera. La serie
+    O/E sí empieza en `representative_from`.
+32. **Por año y segmento, con DuckDB limitado a 1 GB.** Por defecto podría ocupar el 80 % de la RAM. En memoria solo hay una parte cada vez.
+    Medido con una tabla inventada de 22,56 M de filas y los modelos definitivos: 1,8 GB de pico de RAM (3,2 GB reservados) y 190 s.
+33. **`pd_scores` va ordenado por año, segmento y préstamo,** no por préstamo y fecha. Ordenar toda la tabla costaría memoria y tiempo, y la Fase 3
+    cruza por clave.
+34. **Celdas ocultas en la serie O/E:** el total de cada trimestre ya es público, así que ocultar un solo segmento permitiría despejarlo. Se ocultan los
+    dos, y al menos dos trimestres del mismo año. El CSV no lleva fila de total.
+35. **`pd_challenger` es LGBM-B calibrada** (elección del usuario): la que ve todas las candidatas. No interviene en el O/E ni en el satélite.

@@ -34,6 +34,7 @@ from mortgage_stress_test.pd.metrics import (
     observed_expected,
 )
 from mortgage_stress_test.pd.sampling import hash_bucket
+from mortgage_stress_test.pd.score import score
 from mortgage_stress_test.pd.scorecard import read_scorecard
 from mortgage_stress_test.pd.selection import gini as gini_by_rows
 from mortgage_stress_test.pd.train import train
@@ -497,6 +498,28 @@ def test_v12_overlay_and_strict(full, tables):
     first, last = strict[1], strict[-1]
     assert float(first["default_rate_strict"]) > float(first["default_rate_main"])
     assert last["default_rate_strict"] == last["default_rate_main"]
+
+
+def test_pd_score_adds_up_to_the_validation(full, root, tmp_path):
+    """La serie del satélite y `strict_vs_main.csv` cuentan lo mismo por dos caminos: toda la tabla y solo el OOT."""
+    shutil.copytree(root / "reports", tmp_path / "reports")
+    shutil.copytree(root / "processed", tmp_path / "processed")
+    for variant in ("main", "strict"):
+        score(small(), variant, tmp_path / "processed", tmp_path / "reports", root / "models")  # fmt: skip
+        quarters = {}
+        for r in rows_of(tmp_path / "reports" / f"oe_by_quarter_{variant}.csv"):
+            quarters.setdefault(r["snapshot_date"], []).append(r)
+        compared = 0
+        for r in rows_of(full[1] / "strict_vs_main.csv"):
+            own = quarters[r["snapshot_date"]]
+            if not (r[f"mean_pd_{variant}"] and all(q["oe"] for q in own)):
+                continue
+            compared += 1
+            for name in ("rows", "defaults"):
+                assert sum(int(q[name]) for q in own) == int(r[f"{name}_{variant}"])
+            mean = sum(float(q["expected"]) for q in own) / int(r[f"rows_{variant}"])
+            assert mean == pytest.approx(float(r[f"mean_pd_{variant}"]), abs=2e-6)
+        assert compared > 10
 
 
 def test_v16_dev_never_opens_the_test_or_the_oot(dev, root, tables, tmp_path):

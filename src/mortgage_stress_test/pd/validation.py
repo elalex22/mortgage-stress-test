@@ -211,6 +211,11 @@ class Results:
 # --- Puntuación -----------------------------------------------------------------------------------------------------
 
 
+def age_year() -> pl.Expr:
+    """Año de antigüedad. La primera cuota es la 1, así que el año 0 son las cuotas 1 a 12."""
+    return ((pl.col(AGE) - 1) // 12).clip(0, AGE_TOP).cast(pl.Int32)
+
+
 def _scored(
     frame: pl.DataFrame,
     sample: str,
@@ -229,7 +234,7 @@ def _scored(
         date=dates,
         year=dates.dt.year().cast(pl.Int32),
         y=pl.col(TARGET).cast(pl.Int64),
-        age=((pl.col(AGE) - 1) // 12).clip(0, AGE_TOP).cast(pl.Int32),
+        age=age_year(),
         forbearance=pl.col(FORBEARANCE).fill_null(False).cast(pl.Boolean),
         sample=pl.lit(sample, dtype=pl.Categorical),
         segment=pl.lit(segment, dtype=SEGMENT_TYPE),

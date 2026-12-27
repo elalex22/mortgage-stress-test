@@ -11,6 +11,20 @@ que queda abierto.
 - Se parte de la scorecard actual, **rechazada por A2 y A3** (decisión 73). El satélite corrige el nivel, no el orden entre préstamos.
 - La mora de los préstamos con ayuda se trata aquí, con el **overlay por segmento**, y no en la scorecard (decisión 73).
 
+## Qué entrega `pd.score`
+| Fichero | Para qué |
+|---|---|
+| `reports/pd_model/oe_by_quarter_{v}.csv` | La serie O/E por trimestre y segmento, desde 2002-03. Publicable |
+| `data/processed/oe_cells/variant={v}/data.parquet` | Las mismas sumas, además por año de antigüedad, ayuda y falta de HPI. **No se publica** |
+| `data/processed/pd_scores/variant={v}/data.parquet` | PD, puntos y grado fila a fila; el target se cruza por `loan_id` y `snapshot_date` |
+
+- **Los O/E no se promedian.** El de un grupo de celdas es la suma de sus defaults entre la suma de sus esperados.
+- **`in_forbearance` nulo no es "sin ayuda":** antes de 2014 no se informaba.
+- **Las celdas empiezan en 1999.** Para el satélite hay que filtrar desde `representative_from` (2002-03), como hace el CSV.
+- **`pd_challenger` es solo un diagnóstico.** El satélite se estima sobre la scorecard (decisión 73).
+- **Los snapshots se solapan:** cada default puede contar hasta en cuatro trimestres seguidos, así que los O/E vecinos están correlacionados y los
+  errores estándar normales del satélite saldrían demasiado pequeños.
+
 ## Entrada 1: seasoning en el O/E
 - **Observado** en `current` (`full`, train): O/E de 0,57 en el año 0, 0,94 en el 1 y 1,14-1,54 desde el 2. El test in-time lo
   repite (0,61 en el año 0). La antigüedad no mejora el orden, pero sesga el nivel.

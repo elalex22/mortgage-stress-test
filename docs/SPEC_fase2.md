@@ -33,7 +33,7 @@ salida de la fase, no un defecto (decisión 49).
 5. Retador LightGBM (§5.2).
 6. Calibración, escala maestra y overlay de la moratoria (§6).
 7. Informe de validación con semáforo y veredicto (§7).
-8. PD para toda la tabla 2002-2025, en `main` y `strict`, para la Fase 3 (§8).
+8. PD para toda la tabla (1999-2025), en `main` y `strict`, para la Fase 3 (§8).
 
 **Fuera de la Fase 2:**
 
@@ -697,7 +697,7 @@ muestras y, en `current`, C − S, C − A y B − C (S es la scorecard). El tot
 | `uv run python -m mortgage_stress_test.pd.train [--mode {dev,full}]` | Binning, filtros, forward y scorecards (§4.2-§5.1) de los dos segmentos, con `main`. Códigos: 0 publica, 1 un binning o una scorecard no cumple la spec, 2 falta una entrada (y no escribe nada) |
 | `uv run python -m mortgage_stress_test.pd.train_challenger [--mode {dev,full}]` | Rejilla, ajuste, isotónica y SHAP del retador (§5.2). Va aparte para no reajustar las scorecards, que lee y comprueba como `pd.validate`. Solo lee `train` y `calibration`, en los dos modos. Códigos: 0 publica, 1 un ajuste falla o SHAP no cuadra, 2 falta una entrada o la scorecard no es la definitiva |
 | `uv run python -m mortgage_stress_test.pd.validate [--mode {dev,full}]` | Métricas de todos los modelos, comparación con el retador, semáforo, veredicto, figuras e informe. `dev`: solo train y CV, sin veredicto. Códigos en §7.3 |
-| `uv run python -m mortgage_stress_test.pd.score --variant {main,strict}` | PD de toda la tabla 2002-2025 |
+| `uv run python -m mortgage_stress_test.pd.score --variant {main,strict}` | PD, puntos y grado de **toda** la tabla, desde 1999, con los modelos de `main`, y serie O/E del satélite. Solo con `sampling.mode: full` y los modelos publicados; no tiene `--mode`. Trabaja por año y segmento, y muestra el progreso. Códigos: 0 publica, 1 las filas no cumplen lo esperado (clave o target nulos, segmento desconocido, préstamo repetido en un trimestre), 2 falta una entrada o el modelo no es el definitivo. Con 1 y 2 no escribe nada |
 
 `--mode` sustituye a `sampling.mode` solo en esa ejecución; sin la opción manda el YAML, que se queda en `full`.
 
@@ -709,7 +709,8 @@ Todos aceptan `--config` (por defecto `configs/phase2.yaml`). Código en el subp
 |---|---|---|
 | `data/external/...` | Series descargadas | No (`/data/`) |
 | `data/processed/features/variant={v}/data.parquet` | Tabla de variables | No |
-| `data/processed/pd_scores/variant={v}/data.parquet` | `loan_id`, `snapshot_date`, `segment`, `split`, `pd_scorecard`, `score_points`, `grade`, `pd_challenger` (la variante se decide con `pd.score`) | No |
+| `data/processed/pd_scores/variant={v}/data.parquet` | `loan_id`, `snapshot_date`, `segment`, `hash_bucket`, `period`, `split`, `pd_scorecard`, `score_points`, `grade` y `pd_challenger` (LGBM-B calibrada, solo diagnóstico). Ordenado por año, segmento y préstamo. El target se cruza por clave con la tabla de variables | No |
+| `data/processed/oe_cells/variant={v}/data.parquet` | Filas, defaults y suma de PD (`expected`) por `snapshot_date`, `segment`, `age_year` (0 a 10; el 10 son 10 o más), `in_forbearance` (nulo si no se informaba) y `no_hpi`. Desde 1999 y sin supresión | No |
 | `models/challenger_{variante}_{segment}.txt` y `..._isotonic.json` | Cada LightGBM y su calibración (`models/dev/` con el modo `dev`) | No: sus hojas y escalones pueden describir pocos préstamos |
 | `reports/pd_model/challenger_models.json` | Variables, hiperparámetros, versiones y SHA-256 de los ficheros de `models/`. `pd.validate` exige que coincidan | Sí (sin recuentos) |
 | `reports/pd_model/challenger_grid.csv` | Gini medio y por fold de cada combinación de la rejilla, y la elegida. La ganancia frente al valor contiguo sale de aquí | Sí (sin recuentos) |
@@ -732,7 +733,7 @@ Todos aceptan `--config` (por defecto `configs/phase2.yaml`). Código en el subp
 | `reports/pd_model/csi.csv` | CSI de cada variable del modelo por muestra (solo `full`) | Sí (sin recuentos) |
 | `reports/pd_model/overlay.csv`, `strict_vs_main.csv`, `eltv_check.csv` | §6.4, §7.4 y §2.2 | Sí, con `disclosure` |
 | `reports/pd_model/features_summary_{v}.md` | Cobertura del HPI, nulos, avisos, fuente de la lista judicial y contraste con el ELTV (§2.6) | Sí, con `disclosure` |
-| `reports/pd_model/oe_by_quarter_{v}.csv` | Por `snapshot_date` desde `representative_from` y por segmento: filas, defaults, suma de PD, PD media, tasa observada y O/E. Es la serie de partida del satélite (§12) | Sí, con `disclosure` |
+| `reports/pd_model/oe_by_quarter_{v}.csv` | Por `snapshot_date` desde `representative_from` y por segmento: filas, defaults, suma de PD, PD media, tasa observada y O/E. Es la serie de partida del satélite (§12). Una celda pequeña (filas, defaults o no defaults) oculta los dos segmentos del trimestre y otro trimestre del mismo año: los totales por trimestre y por año ya son públicos | Sí, con `disclosure` |
 | `reports/pd_model/validation_report.md` | Informe de validación | Sí |
 
 ### 8.3 Figuras (`reports/pd_model/`)
@@ -809,6 +810,8 @@ Las mismas reglas que la Fase 1 (SPEC §5.3 y §8.2):
   resultado comprobado (misma sección de la 0002).
 - **Historial de git:** el repositorio es público, y los CSV de binning anteriores a la decisión 63 permiten despejar cinco celdas de menos de
   10 préstamos. Se mantiene el historial a sabiendas (§11.11).
+- **Restar `main` y `strict`** puede dar diferencias de menos de 10 préstamos en algún trimestre. Ya ocurre con los totales del EDA, y la serie O/E las
+  da también por segmento. La supresión actúa dentro de cada variante, no entre las dos. Son recuentos por trimestre, sin atributos.
 - **PD de media del ciclo:** no es PiT hasta la Fase 3.
 - **Cartera joven al principio** del desarrollo (17 meses de antigüedad media en 2002-03, SPEC §4.7).
 - **`is_disaster_delinquency`** no se usa como variable.
@@ -1079,7 +1082,7 @@ Missing fusionado, Relief Refinance y categorías no vistas. K06-K08 están en `
 | L13 | Score a 3 decimales frente al exacto | El Gini cambia < 0,01 pp |
 | L14 | Validación con y sin retador | Las filas de la scorecard en `metrics.csv` y `verdict.csv` son idénticas |
 | L15 | SHA-256 distinto, o falta un modelo | Código 2 y nada escrito |
-| L16 | Tipos de la tabla real (`fixtures/pd_schema.py`) | Los fixtures y el código de las dos fases tienen esos tipos; las 24 candidatas se codifican; los tres comandos funcionan con ellas |
+| L16 | Tipos de la tabla real (`fixtures/pd_schema.py`) | Los fixtures y el código de las dos fases tienen esos tipos; las 24 candidatas se codifican; los tres comandos y `pd.score` funcionan con ellas |
 | L17 | Correspondencia de las binarias | La misma que los tramos de la scorecard y que el código que las deriva |
 | L18 | Binaria con un valor no previsto; numérica que llega como texto | Error con la variable, el valor o el tipo |
 
@@ -1107,7 +1110,7 @@ Missing fusionado, Relief Refinance y categorías no vistas. K06-K08 están en `
 
 V11 llega con el retador, y V16 y V17 se amplían a sus ficheros.
 
-### 11.9 Informes (`test_pd_reports.py`)
+### 11.9 Informes y PD de toda la tabla (`test_pd_reports.py`, `test_pd_score.py`)
 
 | ID | Caso | Esperado |
 |---|---|---|
@@ -1118,6 +1121,12 @@ V11 llega con el retador, y V16 y V17 se amplían a sus ficheros.
 | R05 | Falta la tabla de variables | Código 2 y nada escrito |
 | R06 | `pd.score --variant strict` | Usa los modelos de `main`; no reentrena |
 | R07 | Tabla sintética con PD conocidas en dos trimestres | `oe_by_quarter_{v}.csv` con defaults / suma de PD exactos por trimestre y segmento |
+| R08 | `pd_scores` | Una fila por cada una de entrada, también antes de 2002-03 y en la separación; PD, puntos y grado iguales a los de la scorecard |
+| R09 | `oe_cells` | Suma lo mismo que las PD fila a fila y que el CSV; las cuotas 12 y 13 van a los años 0 y 1; la ayuda nula sigue nula |
+| R10 | Serie frente a `strict_vs_main.csv` | Mismas filas, defaults y PD media en cada trimestre del OOT, en las dos variantes |
+| R11 | Trimestre con 5 préstamos en mora, con 0 defaults o con casi todos en default | Ocultos los dos segmentos y otro trimestre del año |
+| R12 | Cambiar el retador | Cambia `pd_challenger`; la serie, no |
+| R13 | Modo `dev`, modelo distinto del publicado, tabla o columna ausente; clave nula o repetida | Código 2; código 1. Nada escrito, y lo anterior intacto |
 
 Además: con `sampling.mode: dev`, todo se escribe en `reports/pd_model/dev/`; falta una columna → código 2 y nada
 escrito; el resumen de la terminal cabe en cp1252 (consola de Windows); `--mode` manda sobre el YAML; el JSON publicado
@@ -1132,7 +1141,7 @@ R01 comprueba las salidas de las que ya existen.
    se documenta con el plan de análisis de la decisión 64 y se decide en una decisión nueva antes de cerrar la fase.
 4. El informe incluye la calibración por año (evidencia para la Fase 3), el overlay de la moratoria, la comparación
    con el retador y la sensibilidad `strict`.
-5. Existen las PD de toda la tabla 2002-2025 para las dos variantes.
+5. Existen las PD de toda la tabla (1999-2025) para las dos variantes.
 6. Las decisiones están en `docs/decisions/0002-modelo-pd.md` y las referencias "por contrastar" se han revisado o
    siguen marcadas.
 7. El repositorio no contiene datos de Freddie Mac, ni series descargadas, ni `models/`.
@@ -1167,7 +1176,8 @@ O/E(t) = defaults observados en t / Σ PD_scorecard de las filas de t
 
 con la scorecard congelada (§7.5), por trimestre desde `representative_from` y, si la Fase 3 lo decide, por segmento
 o por estado. La Fase 2 entrega esa serie en `reports/pd_model/oe_by_quarter_{v}.csv` y las PD fila a fila en
-`data/processed/pd_scores/`.
+`data/processed/pd_scores/`. Para controlar la composición están las celdas de `data/processed/oe_cells/`, que añaden la antigüedad, la
+ayuda y la falta de HPI, y no se publican.
 
 - El satélite explica solo lo que la PD **no** explica: el ciclo que queda después de las características del préstamo
   y del LTV indexado. Una formulación equivalente es un logit con `logit(PD_scorecard)` como *offset*; la Fase 3 elige

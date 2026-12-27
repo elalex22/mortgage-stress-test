@@ -54,6 +54,7 @@ from mortgage_stress_test.pd.sampling import (
     hash_bucket,
     load_rows,
 )
+from mortgage_stress_test.pd.score import score
 from mortgage_stress_test.pd.selection import fit_logit, gini
 from mortgage_stress_test.pd.train import InputError, train
 from mortgage_stress_test.pd.train_challenger import main, train_challenger
@@ -208,6 +209,19 @@ def test_l16_the_three_commands_run_with_the_real_types(wide):
     assert used["b", "current"] == used["b", "delinquent"] == list(CONFIG.binning.candidates)  # fmt: skip
     assert len(used["c", "current"]) == 22
     assert ("oot_normal", "current") in report.results.challengers["lgbm_b"]
+
+
+def test_l16_pd_score_runs_with_the_real_types(wide):
+    _, root = wide
+    for variant in ("main", "strict"):
+        report = score(REAL, variant, root / "processed", root / "reports", root / "models")  # fmt: skip
+        path = root / "processed" / "pd_scores" / f"variant={variant}" / "data.parquet"
+        assert parquet_types(path) == {
+            "loan_id": "VARCHAR", "snapshot_date": "DATE", "segment": "VARCHAR", "hash_bucket": "INTEGER",
+            "period": "VARCHAR", "split": "VARCHAR", "pd_scorecard": "DOUBLE", "score_points": "DOUBLE",
+            "grade": "TINYINT", "pd_challenger": "DOUBLE",
+        }  # fmt: skip
+        assert report.rows == pl.scan_parquet(path).select(pl.len()).collect().item()
 
 
 # --- Variables de cada variante (L02) --------------------------------------------------------------------------------
