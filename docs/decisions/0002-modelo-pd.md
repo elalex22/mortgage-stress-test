@@ -1332,6 +1332,55 @@ Es la decisión que pedían la 64 y SPEC_fase2 §11.10. La toma el usuario, con 
 - **Examen:** el sobreajuste, con los buckets [50, 100) del desarrollo. El decisivo, con snapshots **desde 2026-06**: los tres anteriores
   comparten entre 3 y 9 meses de impagos con el OOT ya visto.
 
+## Lectura de la serie O/E (2026-12-27)
+
+`pd.score` se ejecutó con datos reales en las dos variantes: 22.558.342 filas en `main` y 22.392.411 en `strict`. La serie tiene 94 trimestres, de
+2002-03 a 2025-06, sin celdas ocultas. Es posterior al prerregistro de la v2 (`2896880`), que no cambia.
+
+### Cuadra con lo ya publicado
+
+| Comparación | Diferencia |
+|---|---|
+| Con el EDA: 94 trimestres, `main` y `strict` | 0 filas y 0 defaults |
+| Con `strict_vs_main.csv`: 23 trimestres del OOT, `main` y `strict` | 0 filas y 0 defaults; la PD media, solo por redondeo |
+| Con `metrics.csv` (`main`): OOT moratoria, OOT normal y 2022 a 2025, por segmento y en total | 0 filas y 0 defaults; el mismo O/E |
+
+### Qué dice `main`
+
+| Años | O/E `current` | O/E `delinquent` |
+|---|---|---|
+| 2002-2006 | 0,56-0,67 | 0,82-0,88 |
+| 2007 | 1,03 | 0,99 |
+| 2008 / 2009 | 2,21 / 2,21 | 1,39 / 1,32 |
+| 2010 / 2011 | 1,43 / 1,20 | 1,07 / 1,01 |
+| 2012-2018 | de 0,89 a 0,46 | de 0,92 a 0,73 |
+| 2020 / 2021 | 0,37 / 0,43 | 0,16 / 0,37 |
+| 2022-2025 | de 0,62 a 0,82 | de 0,59 a 0,91 |
+
+- **La PD capta solo una parte de la crisis.** De 2007 a 2009, la PD media de `current` sube del 0,70 % al 0,91 %, y la tasa observada, del 0,72 % al
+  2,01 %. La caída de precios ya está en la PD vía `ltv_indexed`; el resto es lo que tendrá que explicar el satélite.
+- **`current` oscila más que `delinquent` en la crisis,** y los dos se mueven a la vez (correlación de 0,83 entre trimestres). El mínimo de los dos es 2020-06,
+  y el máximo, 2009-03.
+- **Desde 2021 el O/E sube en los dos segmentos.** En 2025 (dos trimestres) está en 0,82 y 0,91: la PD sigue sobrando, pero cada vez menos.
+- **El O/E de 1,01 en `current` y 1,00 en `delinquent` en todo el desarrollo** casi viene dado por el ajuste: un logit iguala observados y esperados en su
+  train. No es una prueba de calidad.
+- **`strict` no sirve tal cual para medir la macro en 2019-2020.** En `current`, el O/E es de 4,32 y 3,29, con un máximo de 7,74 en 2020-03, porque cuenta como
+  default a quien llegó a 90 días de mora con una ayuda.
+
+### Antigüedad por épocas: reglas escritas antes de mirar
+
+Las dos hipótesis de la decisión 73 se contrastan con `scripts/oe_by_age_and_epoch.py`, sobre las celdas agregadas de `current`. Al escribir esto no se ha
+ejecutado con datos reales.
+
+- **Año 0.** Se mide el cociente entre su O/E y el del resto de `current`, en seis épocas (la misma medida que E0 en la v2).
+  - **Apoyada** si es menor que 0,80 en todas; **en parte** si solo falla en alguna posterior a 2018; **no apoyada** si falla en alguna del desarrollo.
+- **Años 2 a 6.** Se compara la subida del O/E desde el año 1 sin ajustar y ajustada por trimestre, que enfrenta edades distintas dentro de un mismo trimestre.
+  - **Apoyada** si el ajuste quita al menos la mitad de la subida; **en parte** si quita entre un cuarto y la mitad; **no apoyada** si quita menos.
+- **Una época con menos de 30 defaults** en el año 0 no decide.
+- **Límite:** en un mismo trimestre, edad y cosecha son lo mismo. Lo que quede tras ajustar puede ser de cualquiera de las dos.
+- **El agregado ya se conoce** (`calibration_by_age.csv`): el cociente del año 0 es 0,50 en el train, 0,53 en el test in-time y 0,62 en el OOT normal. Lo que no
+  se ha visto es su reparto por épocas dentro del desarrollo, ni la curva ajustada.
+
 ## Detalles fijados al redactar
 
 No se preguntaron en la entrevista; se comunicaron al usuario y se pueden cambiar.
@@ -1398,6 +1447,7 @@ Fijados al implementar `pd.score` (2026-12-27):
     O/E sí empieza en `representative_from`.
 32. **Por año y segmento, con DuckDB limitado a 1 GB.** Por defecto podría ocupar el 80 % de la RAM. En memoria solo hay una parte cada vez.
     Medido con una tabla inventada de 22,56 M de filas y los modelos definitivos: 1,8 GB de pico de RAM (3,2 GB reservados) y 190 s.
+    Con los datos reales: 3 min 42 s en `main` y 4 min 10 s en `strict`.
 33. **`pd_scores` va ordenado por año, segmento y préstamo,** no por préstamo y fecha. Ordenar toda la tabla costaría memoria y tiempo, y la Fase 3
     cruza por clave.
 34. **Celdas ocultas en la serie O/E:** el total de cada trimestre ya es público, así que ocultar un solo segmento permitiría despejarlo. Se ocultan los

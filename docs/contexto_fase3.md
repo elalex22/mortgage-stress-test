@@ -25,6 +25,17 @@ que queda abierto.
 - **Los snapshots se solapan:** cada default puede contar hasta en cuatro trimestres seguidos, así que los O/E vecinos están correlacionados y los
   errores estándar normales del satélite saldrían demasiado pequeños.
 
+### Qué se ve en la serie
+Detalle en la 0002, "Lectura de la serie O/E".
+- **Queda mucho ciclo por explicar.** En `current`, el O/E va de 0,28 (2020-06) a 2,60 (2009-03), aunque la PD ya incluye el precio de la vivienda.
+- **Hay una sola crisis inmobiliaria.** El coeficiente macro saldrá casi entero de 2007-2011, y un escenario más grave será una extrapolación.
+- **94 trimestres informan mucho menos de lo que parece.** La correlación de un trimestre con el siguiente es de 0,97 en `current` y 0,94 en `delinquent`.
+  Hacen falta errores estándar robustos a la autocorrelación, pocas variables y validar por bloques de tiempo, no con trimestres sueltos.
+- **Los dos segmentos se mueven a la vez** (correlación de 0,83), pero `delinquent` con menos amplitud en la crisis. Compartir la macro con distinta sensibilidad
+  es una opción a valorar.
+- **`strict` en 2019-2020 mide las ayudas, no la macro** (O/E de 4,32 y 3,29 en `current`). Como sensibilidad, hay que tratar esos trimestres aparte.
+- **En el desarrollo, el O/E medio es 1 por construcción.** Fuera de él está por debajo: 0,71 y 0,66 en el OOT normal.
+
 ## Entrada 1: seasoning en el O/E
 - **Observado** en `current` (`full`, train): O/E de 0,57 en el año 0, 0,94 en el 1 y 1,14-1,54 desde el 2. El test in-time lo
   repite (0,61 en el año 0). La antigüedad no mejora el orden, pero sesga el nivel.
@@ -35,7 +46,7 @@ que queda abierto.
 - **La dificultad:** `cohorte = periodo − edad`. Con las tres se conoce una a partir de las otras dos, así que sus tendencias
   lineales no se pueden separar sin imponer una restricción.
 - **Hipótesis por contrastar** (decisión 73): el O/E bajo del año 0 sería seasoning y aparecería en todas las épocas; el de los años 2 a 6
-  estaría confundido con la crisis.
+  estaría confundido con la crisis. La consulta `scripts/oe_by_age_and_epoch.py` la contrasta, con las reglas escritas antes (0002).
 - **Con la v1, el satélite controla también el año 0.** Si algún día se estima sobre la v2, que ya lo lleva en la PD (`first_year`), no debe
   volver a controlarlo: se contaría dos veces.
 
