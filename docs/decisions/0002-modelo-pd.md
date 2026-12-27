@@ -61,6 +61,7 @@ la decisión 42). Toda la evidencia numérica es agregada (consultas del 2026-12
 | 70 | Lectura del retador | Prerregistrada: dirime `current` en el OOT normal; 5 pp con el valor puntual, 0 con el intervalo |
 | 71 | Historial de mora en `current` | Hallazgo de proceso: IV 0 por el mínimo del 5 % de filas; B − C mide lo que aporta |
 | 72 | SHAP y score del retador | Librería `shap` para las interacciones; códigos desde 1; score a 3 decimales; Gini sin calibrar |
+| 73 | Cierre de la fase | Sigue la scorecard actual, con su rechazo (A2, A3); mora y ayuda, al overlay de la Fase 3; v2 prerregistrada sin código |
 
 ## Muestra y particiones
 
@@ -637,6 +638,12 @@ ocultar los tramos afectados en la scorecard publicada. Modifica la decisión 55
   existiría solo si se hiciera público con el historial actual.** Son recuentos de "dato no informado", sin
   identificadores ni atributos del préstamo. Antes de publicarlo hay que decidir entre mantener el historial, con esta
   limitación documentada, o publicarlo con el historial aplastado (SPEC_fase2 §11.11).
+  - **Corrección (2026-12-27): el repositorio es público.** Se comprobó en GitHub al preparar el cierre de la fase; lo escrito arriba
+    era falso. **Las cinco celdas se pueden despejar hoy** con el historial. Se decide **mantenerlo**, con esta limitación:
+    - Son recuentos de "dato no informado", sin identificadores ni atributos de los préstamos.
+    - Reescribirlo cambiaría los hashes y rompería la prueba de fecha de los prerregistros (por ejemplo, `f70e748`). Tampoco garantiza
+      que GitHub deje de servir los commits antiguos.
+    - Coste: se incumple en esas cinco celdas la regla de supresión del propio proyecto (SPEC §5.3).
 
 ## Lectura de los resultados en modo completo (2026-12-22)
 
@@ -969,8 +976,8 @@ dentro de cada grupo. Calculado con `calibration_by_grade.csv` y los porcentajes
 
 1. ~~Ejecutar la consulta de 2021-2022 y anotar el resultado aquí.~~ Hecho: "Resultado de la consulta".
 2. ~~El LightGBM, con el plan de la decisión 64, concretado en las decisiones 68-72.~~ Hecho: "Lectura del retador en modo completo".
-3. Con los dos resultados, una **decisión nueva** (incluido cómo leer la mora junto con el estado de ayuda) sobre qué hacer con el modelo rechazado antes de cerrar la fase
-   (SPEC_fase2 §11.10).
+3. ~~Con los dos resultados, una **decisión nueva** (incluido cómo leer la mora junto con el estado de ayuda) sobre qué hacer con el modelo
+   rechazado antes de cerrar la fase (SPEC_fase2 §11.10).~~ Hecho: decisión 73.
 
 ## Prerregistro del retador LightGBM (§5.2 y §7.6)
 
@@ -1279,6 +1286,51 @@ Comprobado en el código y en su historial, no en los datos. Los rangos de `full
   tasas de default agregadas de todos los préstamos, sin filtrar por bucket, y `pd.features` contó sus filas y sus nulos.
 - **Qué permite:** contrastar un modelo nuevo con préstamos nuevos, pero **de la misma época**. No sustituye a un OOT virgen, y A3 falla
   justo por la época.
+
+## Decisión de cierre de la fase (2026-12-27)
+
+### 73. Se cierra la Fase 2 con la scorecard rechazada como campeona; la v2 queda prerregistrada
+**Descartado:** sustituir la scorecard por LGBM-B; diseñar y adoptar ya una scorecard v2; bajar los umbrales de A2 o A3.
+
+Es la decisión que pedían la 64 y SPEC_fase2 §11.10. La toma el usuario, con el informe completo y el diagnóstico del retador a la vista.
+
+- **Qué se decide:** la scorecard de la Fase 2 sigue como campeona, congelada (decisión 52), y es la que usan las Fases 3 y 4. Es lo
+  prerregistrado: "el campeón no cambia" (decisión 70). **El veredicto sigue siendo RECHAZADO (A2 y A3)** y acompaña al modelo en las
+  fases siguientes. Cerrar la fase no lo aprueba.
+- **Diagnóstico con el que se cierra:** Mixto. De los 13,3 puntos de ventaja de LGBM-B en `current` (OOT normal), la forma explica +1,6, la
+  selección sin historial +3,0 y el historial de los préstamos curados +8,7. LGBM-B llega al 65,7 %, así que la información para superar el
+  60 % **estaba en el SFLLD** y el proceso de la scorecard la dejó fuera.
+- **Por qué se sigue adelante:**
+  - En el stress test pesan más el **nivel** de la PD y su respuesta a la macro que el Gini. La pérdida de la cartera depende sobre todo de
+    cuántos préstamos impagan, y ese nivel lo ajusta el satélite sobre el O/E.
+  - **No queda un OOT sin mirar.** Una v2 diseñada ahora partiría de lo visto en él y no podría demostrar que corrige el fallo. Solo
+    parecería mejor.
+- **Por qué no LGBM-B:** se entrenó como diagnóstico, sin restricciones de forma, y puede deducir la época a partir de otras variables.
+  Cambiar de campeón después de ver el resultado es lo que el prerregistro quería impedir.
+- **Coste, sin maquillar:**
+  - **El satélite corrige el nivel, no el orden.** Entre los préstamos al corriente, la PD seguirá separando peor de lo exigido. El reparto de
+    la pérdida entre grados, estados o cosechas es menos fiable que su total.
+  - Los curados recientes tienen una PD demasiado baja, porque la scorecard no ve su historial.
+  - En una entidad, un modelo con este veredicto no se usaría para decidir sobre clientes sin un plan de corrección y unos límites de uso.
+
+**Cómo se lee la mora junto con el estado de ayuda.** Era lo que faltaba por decidir ("Qué queda pendiente", punto 3).
+- **Lo trata la Fase 3 con el overlay por segmento** (SPEC_fase2 §6.4). Ni la v1 ni la v2 llevan una regla para ello.
+- **Descartado:** contar la mora 2+ como mora 1 si hay ayuda activa; un segmento aparte para los préstamos en ayuda.
+- **Por qué:** el desarrollo acaba en 2018 y su train solo tiene 419 filas de `delinquent` en forbearance, con un 47,7 % de default frente al
+  32,4 % del resto. En la COVID ocurrió lo contrario. Una regla que sirviera para 2020 no se podría estimar con el desarrollo: habría que
+  copiarla del OOT.
+- **Consecuencia:** en otra moratoria masiva, el PSI de `delinquent` volvería al rojo y la PD sobraría. Hay que decirlo en cualquier escenario
+  con ayudas.
+
+**La v2 es trabajo futuro, sin código.** Sus variables, reglas y examen están en
+[scorecard_v2_prerregistro.md](../scorecard_v2_prerregistro.md):
+- **Variables nuevas, solo en `current`:** préstamo curado (`recently_cured`), cociente entre los dos LTV (`ltv_vs_origin`) y primer año
+  (`first_year`).
+- **`first_year` es obligatoria por calibración, no por orden** (propuesta del usuario). Se descartó forzar toda la curva de antigüedad: los
+  años 2 a 6 se confunden con la crisis, y su efecto se contaría en la PD y en el satélite. Complementa la decisión 67, que sigue vigente
+  para la v1.
+- **Examen:** el sobreajuste, con los buckets [50, 100) del desarrollo. El decisivo, con snapshots **desde 2026-06**: los tres anteriores
+  comparten entre 3 y 9 meses de impagos con el OOT ya visto.
 
 ## Detalles fijados al redactar
 

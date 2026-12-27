@@ -1,7 +1,7 @@
 # Especificación de la Fase 2: modelo de PD a 12 meses
 
 Este documento dice **qué** debe hacer la Fase 2 y cómo se comprueba. El **porqué** de cada decisión está en
-[decisions/0002-modelo-pd.md](decisions/0002-modelo-pd.md) (decisiones 31 a 72, que continúan la numeración de la
+[decisions/0002-modelo-pd.md](decisions/0002-modelo-pd.md) (decisiones 31 a 73, que continúan la numeración de la
 [0001](decisions/0001-definicion-default-y-poblacion.md)). La tabla de entrada y el target son los de
 [SPEC.md](SPEC.md) (Fase 1); aquí no se redefinen.
 
@@ -43,6 +43,7 @@ salida de la fase, no un defecto (decisión 49).
 | PD lifetime de IFRS 9, riesgos competitivos con `prepaid_12m` | Fase 3-4 |
 | Escenarios, LGD, EAD y Monte Carlo | Fase 4 |
 | Reestimación de la scorecard con 2002-2024 para medir la estabilidad de los coeficientes | Trabajo futuro (decisión 52) |
+| Scorecard v2 de `current` (préstamos curados, primer año, relación entre los dos LTV) | Trabajo futuro, [prerregistrado](scorecard_v2_prerregistro.md) (decisión 73) |
 | Reentrenar con la variante `strict` | No se hace: solo se puntúa (decisión 51) |
 | Incentivo de refinanciación (tipo actual − mercado) | Descartado: es macro (decisión 42) |
 
@@ -654,6 +655,9 @@ La scorecard estimada con el desarrollo 2002-2018 queda **congelada** y es la qu
 reestima con el OOT. La reestimación con 2002-2024, para medir la estabilidad de los coeficientes, queda como
 trabajo futuro.
 
+**Sigue como campeona aunque está rechazada (A2 y A3)** (decisión 73). El veredicto la acompaña en las fases siguientes. El satélite corrige el
+nivel de la PD, no el orden entre préstamos. La v2 está [prerregistrada](scorecard_v2_prerregistro.md), sin código.
+
 ### 7.6 Lectura del retador (decisión 70, fijada antes de entrenarlo)
 
 **Comparación.** Las métricas de §7.1 se calculan para cada modelo en las mismas muestras. La diferencia de Gini lleva un bootstrap
@@ -789,9 +793,11 @@ Las mismas reglas que la Fase 1 (SPEC §5.3 y §8.2):
   por edad:** en `current`, el O/E del train es 0,57 en el año 0, 0,94 en el 1 y 1,14-1,54 desde el 2, y el test in-time lo
   repite; en `delinquent` es casi plano. La scorecard no se modifica; se trata en la Fase 3 (decisión 67).
 - **Scorecards rechazadas (A2 y A3):** en el OOT normal, el Gini de `current` es del 52,4 % y el PSI de `delinquent`, 0,356.
-  A1 cumple. Interpretación y pendientes: decisión 0002, "Lectura de la validación en modo completo".
+  A1 cumple. Interpretación: decisión 0002, "Lectura de la validación en modo completo". Se usan así en las Fases 3 y 4 (decisión 73): el
+  total de la pérdida será más fiable que su reparto entre préstamos.
 - **La mora no significa lo mismo con ayuda:** en forbearance el contador sigue subiendo, así que `delinquency_months` lleva esas filas
-  al grado 12 aunque la ayuda las proteja del default. Explica la mitad del PSI de `delinquent` en el OOT normal.
+  al grado 12 aunque la ayuda las proteja del default. Explica la mitad del PSI de `delinquent` en el OOT normal. Lo trata la Fase 3 con el
+  overlay (decisión 73); con otra moratoria masiva volvería a pasar.
 - **Historial de mora sin aprovechar en `current`:** `max_delinquency_12m` y `months_delinquent_12m` quedaron en un solo tramo, con IV
   0, probablemente por el 5 % de filas mínimo de las numéricas. No demuestra falta de señal. LGBM-C mide lo que aportan (decisión 71).
 - **El retador no es un benchmark limpio de época:** el test in-time y el OOT ya se habían abierto para las scorecards. Ninguna elección
@@ -801,8 +807,8 @@ Las mismas reglas que la Fase 1 (SPEC §5.3 y §8.2):
   correlacionadas (`orig_ltv`, `orig_cltv`, `ltv_indexed`).
 - **Gini decreciente:** en `current` baja del 62,6 % (fold de 2006) al 44,5 % (2018). La causa es una interpretación, no un
   resultado comprobado (misma sección de la 0002).
-- **Historial de git:** los CSV de binning anteriores a la decisión 63 permitirían despejar cinco celdas pequeñas si el
-  repositorio se hiciera público con el historial actual. Hoy es privado y no están expuestas (§11.11).
+- **Historial de git:** el repositorio es público, y los CSV de binning anteriores a la decisión 63 permiten despejar cinco celdas de menos de
+  10 préstamos. Se mantiene el historial a sabiendas (§11.11).
 - **PD de media del ciclo:** no es PiT hasta la Fase 3.
 - **Cartera joven al principio** del desarrollo (17 meses de antigüedad media en 2002-03, SPEC §4.7).
 - **`is_disaster_delinquency`** no se usa como variable.
@@ -1132,14 +1138,13 @@ R01 comprueba las salidas de las que ya existen.
 7. El repositorio no contiene datos de Freddie Mac, ni series descargadas, ni `models/`.
 8. El workflow de CI ejecuta la suite completa y `ruff` en cada push.
 
-### 11.11 Lista de cierre antes de hacer público el repositorio
+### 11.11 Repositorio público
 
-El repositorio es privado. Antes de cambiarlo a público:
+Esta sección suponía que el repositorio era privado. **Es público** (comprobado el 2026-12-27).
 
-- [ ] **Historial de git:** decidir entre **mantener el historial**, con la limitación documentada (los CSV de binning de
-  `e75e6ea`, restados de los actuales, permiten despejar cinco celdas de menos de 10 préstamos; decisión 63), o
-  **publicarlo con el historial aplastado** en un solo commit, que las elimina pero pierde la traza de cómo se construyó
-  el proyecto.
+- [x] **Historial de git: se mantiene,** con la limitación documentada. Los CSV de binning de `e75e6ea`, restados de los actuales, permiten
+  despejar cinco celdas de menos de 10 préstamos. Son recuentos de "dato no informado", sin identificadores. Reescribir el historial
+  rompería la prueba de fecha de los prerregistros (decisión 63, corrección del 2026-12-27).
 
 ## 12. Requisito para la Fase 3: el satélite se estima sobre el O/E (decisión 53)
 

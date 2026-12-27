@@ -8,6 +8,8 @@ que queda abierto.
   (decisión 53; SPEC_fase2 §12).
 - La scorecard está congelada (decisión 52) y no se modifica por el seasoning.
 - El satélite **controla la composición por antigüedad**, con un planteamiento edad-periodo-cohorte (decisión 67).
+- Se parte de la scorecard actual, **rechazada por A2 y A3** (decisión 73). El satélite corrige el nivel, no el orden entre préstamos.
+- La mora de los préstamos con ayuda se trata aquí, con el **overlay por segmento**, y no en la scorecard (decisión 73).
 
 ## Entrada 1: seasoning en el O/E
 - **Observado** en `current` (`full`, train): O/E de 0,57 en el año 0, 0,94 en el 1 y 1,14-1,54 desde el 2. El test in-time lo
@@ -18,6 +20,10 @@ que queda abierto.
   O/E sube, y un satélite sin control lo atribuiría a la macro.
 - **La dificultad:** `cohorte = periodo − edad`. Con las tres se conoce una a partir de las otras dos, así que sus tendencias
   lineales no se pueden separar sin imponer una restricción.
+- **Hipótesis por contrastar** (decisión 73): el O/E bajo del año 0 sería seasoning y aparecería en todas las épocas; el de los años 2 a 6
+  estaría confundido con la crisis.
+- **Con la v1, el satélite controla también el año 0.** Si algún día se estima sobre la v2, que ya lo lleva en la PD (`first_year`), no debe
+  volver a controlarlo: se contaría dos veces.
 
 ## Entrada 2: territorios sin índice de precios
 - El `Missing` de `ltv_indexed` en `current` es Puerto Rico (88 % de las filas) y Guam (9,5 %); el resto, casos sueltos. Son el
@@ -39,8 +45,13 @@ que queda abierto.
   son préstamos con un mes de mora que mejoran de grado, probablemente por la subida del HPI, que ya está en la PD.
 
 ## Entrada 4: el modelo de partida está rechazado
-- A2 y A3 fallan en el OOT normal (decisión 0002, "Lectura de la validación en modo completo"). La Fase 2 tiene que decidir
-  qué hacer con él antes de cerrarse.
+- A2 y A3 fallan en el OOT normal (decisión 0002, "Lectura de la validación en modo completo"). **Se usa igualmente** (decisión 73), y el
+  informe de cada fase tiene que decirlo.
+- **Qué límites hereda la Fase 3:** en `current`, el Gini es del 52,4 % en el OOT normal. La pérdida total será más fiable que su reparto por
+  estado, grado o cosecha. Un satélite por estado depende más del orden que uno para toda la cartera.
+- **La scorecard no ve a los préstamos curados.** Si su peso cambia con el tiempo, por ejemplo tras una moratoria, ese cambio irá al O/E y el
+  satélite podría atribuirlo a la macro.
+- La v2 está [prerregistrada](scorecard_v2_prerregistro.md) y no estará disponible en esta fase.
 
 ## Decisiones abiertas (para la entrevista)
 - **Forma del control por antigüedad:** estimar por celdas edad × trimestre, o por trimestre con el peso de cada edad. En el
