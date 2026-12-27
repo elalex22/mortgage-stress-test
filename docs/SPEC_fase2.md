@@ -1135,17 +1135,23 @@ R01 comprueba las salidas de las que ya existen.
 
 ### 11.10 La Fase 2 está terminada cuando
 
-1. Pasan todos los tests anteriores y `ruff` no da errores.
-2. Existen las tablas de variables de `main` y `strict`, y el contraste con el ELTV está en el informe.
-3. `pd.train` y `pd.validate` terminan con `sampling.mode: full`, y el informe tiene un veredicto. Si es "rechazado",
-   se documenta con el plan de análisis de la decisión 64 y se decide en una decisión nueva antes de cerrar la fase.
-4. El informe incluye la calibración por año (evidencia para la Fase 3), el overlay de la moratoria, la comparación
-   con el retador y la sensibilidad `strict`.
-5. Existen las PD de toda la tabla (1999-2025) para las dos variantes.
-6. Las decisiones están en `docs/decisions/0002-modelo-pd.md` y las referencias "por contrastar" se han revisado o
-   siguen marcadas.
-7. El repositorio no contiene datos de Freddie Mac, ni series descargadas, ni `models/`.
-8. El workflow de CI ejecuta la suite completa y `ruff` en cada push.
+Revisada el 2026-12-27. Los ocho puntos se cumplen.
+
+- [x] **1.** Pasan todos los tests anteriores y `ruff` no da errores. *758 tests, incluidos los lentos.*
+- [x] **2.** Existen las tablas de variables de `main` y `strict`, y el contraste con el ELTV está en el informe. *En
+  `features_summary_main.md`, al que remite la sección 3 del informe de validación.*
+- [x] **3.** `pd.train` y `pd.validate` terminan con `sampling.mode: full`, y el informe tiene un veredicto. Si es "rechazado",
+  se documenta con el plan de análisis de la decisión 64 y se decide en una decisión nueva antes de cerrar la fase.
+  ***RECHAZADO (A2, A3)**; plan aplicado con el retador (Mixto) y decisión 73.*
+- [x] **4.** El informe incluye la calibración por año (evidencia para la Fase 3), el overlay de la moratoria, la comparación
+  con el retador y la sensibilidad `strict`. *Secciones 5, 8 y 9.*
+- [x] **5.** Existen las PD de toda la tabla (1999-2025) para las dos variantes. *22.558.342 filas en `main` y 22.392.411 en
+  `strict`, en `data/`. La serie O/E cuadra con el EDA y con el informe (0002, "Lectura de la serie O/E").*
+- [x] **6.** Las decisiones están en `docs/decisions/0002-modelo-pd.md` y las referencias "por contrastar" se han revisado o
+  siguen marcadas. *Decisiones 31 a 73. Sigue marcada una: el suelo de PD de Basilea III (§6.2 y §9).*
+- [x] **7.** El repositorio no contiene datos de Freddie Mac, ni series descargadas, ni `models/`. *Comprobado en los ficheros
+  actuales y en todo el historial.*
+- [x] **8.** El workflow de CI ejecuta la suite completa y `ruff` en cada push. *`.github/workflows/tests.yml`.*
 
 ### 11.11 Repositorio público
 
