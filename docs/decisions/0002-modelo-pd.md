@@ -968,7 +968,7 @@ dentro de cada grupo. Calculado con `calibration_by_grade.csv` y los porcentajes
 ### Qué queda pendiente
 
 1. ~~Ejecutar la consulta de 2021-2022 y anotar el resultado aquí.~~ Hecho: "Resultado de la consulta".
-2. El LightGBM, con el plan de la decisión 64, concretado en las decisiones 68-72.
+2. ~~El LightGBM, con el plan de la decisión 64, concretado en las decisiones 68-72.~~ Hecho: "Lectura del retador en modo completo".
 3. Con los dos resultados, una **decisión nueva** (incluido cómo leer la mora junto con el estado de ayuda) sobre qué hacer con el modelo rechazado antes de cerrar la fase
    (SPEC_fase2 §11.10).
 
@@ -1183,6 +1183,102 @@ que en la tabla real.
   calibración, antes de la rejilla.
 - **Tipos reales en los tests** (`tests/fixtures/pd_schema.py`, solo nombres y tipos). Se comparan con ellos las tablas sintéticas y
   lo que escribe el código de las dos fases. Otro test ejecuta los tres comandos con las 24 candidatas (L16).
+
+## Lectura del retador en modo completo (2026-12-27)
+
+`train_challenger` y `validate` se ejecutaron en `full` con las reglas de la decisión 70. **No cambian el veredicto, el campeón ni
+ninguna regla.** Las filas de la scorecard en `metrics.csv` son idénticas a las de antes. Cifras de `reports/pd_model/`
+(`metrics.csv`, `model_comparison.csv`, `challenger_grid.csv`, `challenger_shap.csv`).
+
+### Conclusión formal: Mixto
+
+| `current`, OOT normal | Diferencia de Gini (pp) | Lectura |
+|---|---|---|
+| A − S | +1,6 [+1,3, +1,9] | Entre medias |
+| B − S | +13,3 [+12,4, +14,2] | Supera el umbral de 5 |
+
+La combinación no está en la tabla de la decisión 70, así que es **Mixto**: se informa el reparto, sin forzar una causa única.
+
+| Reparto de B − S | pp | Qué es |
+|---|---|---|
+| Forma (A − S) | +1,6 | Las mismas variables, con curvas e interacciones |
+| Selección sin historial (C − A) | +3,0 | Las demás candidatas que la scorecard no usa |
+| Historial de mora (B − C) | +8,7 | `max_delinquency_12m` y `months_delinquent_12m` (decisión 71) |
+
+- **La forma limita poco:** +1,6 de 13,3 puntos. Con sus variables, la scorecard está cerca de lo que consigue un modelo libre.
+- **Casi todo viene de variables que la scorecard no usa,** y la mayor parte, del historial. Cada parte es lo que se añade a la
+  anterior: con otro orden, el reparto cambiaría.
+- **B llega al 65,7 % [64,7, 66,9],** por encima del 60 % de A3. El SFLLD admisible **sí** tiene información para llegar en el OOT
+  normal. Eso no aprueba a la scorecard, ni convierte a B en campeón.
+- **En la moratoria, B se queda en el 50,4 %.** Allí tampoco basta.
+
+### Lo esperado y lo observado: 3 de 10
+
+- **Dentro del rango:** A − S de `current` y B − C, los dos en el test in-time, y A − S de `delinquent` en el OOT normal.
+- **Contradicho: "B no llega al 60 %".** Era una de las tres señales fijadas como contrarias a lo esperado. Las otras dos, A − S > 5 pp
+  y B − C ≈ 0, no se dieron.
+- **Contradicho en B: "menos ventaja en el OOT que en el test in-time".** B − S pasa de +12,3 a +13,3. En C − A sí se cumple: de
+  +6,3 a +3,0.
+- **El error fue casi siempre de magnitud:** se esperaba menos de la selección y del historial. En `delinquent` fue al revés: la forma
+  no aporta nada (0,0 y −0,1).
+- **Acertado, SHAP:** en A dominan FICO y LTV, y su par es el primero. En B, el historial es solo el 3,8 % del |SHAP| total aunque
+  aporte 8,7 puntos de Gini.
+
+### Matiz: C sobreajusta, así que B − C puede sobrestimar el historial
+
+| `current`, Gini (%) | Train | Test in-time | Caída |
+|---|---|---|---|
+| Scorecard | 62,1 | 61,6 | 0,5 |
+| LGBM-A (7 hojas, 200 árboles) | 64,8 | 63,4 | 1,4 |
+| LGBM-B (7 hojas, 400 árboles) | 75,7 | 74,0 | 1,7 |
+| LGBM-C (31 hojas, 200 árboles) | 76,8 | 69,7 | 7,1 |
+
+- **Es sobreajuste y no época:** el train y el test in-time cubren los mismos años, con préstamos distintos.
+- **Por qué afecta al reparto:** B y C no se diferencian solo en el historial, también en la complejidad. Si un C más sencillo ordenara
+  mejor los préstamos nuevos, B − C bajaría y C − A subiría lo mismo. A − S y B − S no cambiarían.
+- **La rejilla casi no distinguía:** un C de 7 hojas (400 árboles, 5.000 filas por hoja) quedó a 0,09 puntos en la CV, 60,35 % frente a
+  60,44 %. Además, los folds separan años, no préstamos: el mismo préstamo puede estar en el train y en el test de un fold.
+- **No se ha medido cuánto.** Haría falta puntuar ese C en el test, y la rejilla se eligió con la regla prerregistrada: no se cambia.
+
+### El valor del historial en el tiempo
+
+B − C en `current`: −1,0 en el train, +4,3 en el test in-time, +8,2 en el OOT moratoria y +8,7 en el OOT normal.
+
+**Las dos primeras cifras no son una evolución.** El train y el test in-time son el mismo periodo (2002-2018): pasar de −1,0 a +4,3
+es el sobreajuste de C. Además, esas muestras mezclan 17 años. La evolución se ve por año (`scripts/history_value_by_year.py`):
+
+| Años | B − C (pp) | Modelo |
+|---|---|---|
+| 2005-2006 | 8,9 y 8,9 | Reajustado con el pasado |
+| 2007-2010 | de 3,6 a 5,3 | Reajustado |
+| 2011-2018 | de 5,3 a 7,0 | Reajustado |
+| 2019 (solo diciembre) / 2020 / 2021 | 6,1 / 8,0 / 10,7 | Definitivo |
+| 2022 / 2023 / 2024 / 2025 | 9,9 / 7,9 / 8,6 / 9,6 | Definitivo |
+
+- **Desde 2008 sí sube:** de 3,6 puntos a entre 8 y 11 desde 2020. En 2005-2006 ya valía 8,9, con pocos defaults y un train corto.
+- **Hipótesis, NO comprobada:** parte de la subida son préstamos **curados tras las moratorias**, que vuelven a estar al corriente con
+  una mora reciente en su historial.
+  - **A favor:** el máximo es 2021-2022, los años con más peso de las ayudas en `delinquent` ("Resultado de la consulta").
+  - **En contra de que lo explique todo:** en 2011-2018, antes de la COVID, ya valía entre 5 y 7 puntos. Y en 2024-2025 sigue en
+    8,6-9,6, con las moratorias lejos.
+  - **Límites:** los intervalos anuales se solapan (2018: [4,3, 9,9]; 2021: [8,7, 12,8]), y en 2019 cambia también el modelo.
+- **Qué la comprobaría:** medir B − C con y sin los préstamos que pasaron por una ayuda. Con los ficheros publicados no se puede.
+
+### Qué muestras quedan sin abrir
+
+Comprobado en el código y en su historial, no en los datos. Los rangos de `full` no han cambiado desde el primer commit.
+
+| Periodo | Buckets que leen los modelos y la validación (`full`) | Buckets sin leer |
+|---|---|---|
+| Desarrollo (2002-03 a 2018-12) | [0, 25) train; [25, 30) calibración; [30, 50) test in-time | **[50, 100)** |
+| Separación (2019-03 a 2019-09) | Ninguno | Todos |
+| OOT moratoria y OOT normal | **Los 100** | Ninguno |
+
+- **En el OOT no queda ninguna muestra sin mirar:** se evalúa con todos los préstamos (`split_sql` en `pd/sampling.py`; SPEC §3.2).
+- **[50, 100) del desarrollo** no lo ha usado ningún modelo, filtro ni métrica. No está intacto del todo: el EDA de la Fase 1 publicó
+  tasas de default agregadas de todos los préstamos, sin filtrar por bucket, y `pd.features` contó sus filas y sus nulos.
+- **Qué permite:** contrastar un modelo nuevo con préstamos nuevos, pero **de la misma época**. No sustituye a un OOT virgen, y A3 falla
+  justo por la época.
 
 ## Detalles fijados al redactar
 

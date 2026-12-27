@@ -797,7 +797,8 @@ def markdown(results: Results, config: Phase2Config, names: dict[str, tuple[str,
             _small_table(
                 found["metrics"],
                 {"sample": "muestra", "segment": "segmento", "rows": "filas", "loans": "préstamos", "defaults": "defaults"},
-                lambda r: r["sample"] in SAMPLE_LABELS,
+                # Las muestras son las mismas para todos los modelos: con los de la scorecard basta.
+                lambda r: r["model"] == SCORECARD and r["sample"] in SAMPLE_LABELS,
             )
         ),
         "Los defaults son filas: un mismo default marca hasta cuatro snapshots de su préstamo.",

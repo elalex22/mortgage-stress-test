@@ -765,6 +765,15 @@ def test_v11_a_challenger_6_points_better_is_a_finding_not_a_verdict(full):
     assert decisive_findings(exact) == []
 
 
+def test_the_samples_table_is_not_repeated_per_model(full, dev):
+    """Los retadores añaden filas a metrics.csv, pero las muestras son las mismas."""
+    for (_, out), samples in ((full, 4), (dev, 1)):
+        text = (out / "validation_report.md").read_text(encoding="utf-8")
+        section = text.partition("## 2. Muestras")[2].partition("\n## ")[0]
+        rows = [r for r in section.splitlines() if r.startswith("| ")][1:]
+        assert len(rows) == len(set(rows)) == samples * 3  # current, delinquent y total
+
+
 def test_the_reading_is_only_given_where_it_decides(full, dev):
     report, out = full
     rows = rows_of(out / "model_comparison.csv")

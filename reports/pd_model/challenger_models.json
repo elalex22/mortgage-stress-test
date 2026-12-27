@@ -1,0 +1,1070 @@
+{
+  "mode": "full",
+  "libraries": {
+    "lightgbm": "4.7.0",
+    "shap": "0.54.1",
+    "scikit-learn": "1.10.0"
+  },
+  "settings": {
+    "seed": 42,
+    "learning_rate": 0.05,
+    "trees": [
+      50,
+      100,
+      200,
+      400,
+      800,
+      1600
+    ],
+    "grid": {
+      "current": {
+        "num_leaves": [
+          7,
+          31
+        ],
+        "min_data_in_leaf": [
+          1000,
+          5000
+        ]
+      },
+      "delinquent": {
+        "num_leaves": [
+          4,
+          15
+        ],
+        "min_data_in_leaf": [
+          100,
+          500
+        ]
+      }
+    },
+    "history_variables": [
+      "max_delinquency_12m",
+      "months_delinquent_12m"
+    ]
+  },
+  "models": [
+    {
+      "variant": "a",
+      "segment": "current",
+      "variables": [
+        "ltv_indexed",
+        "classic_fico",
+        "num_borrowers_group",
+        "orig_dti",
+        "is_relief_refinance"
+      ],
+      "categories": {},
+      "binaries": {
+        "num_borrowers_group": [
+          "1",
+          "2+"
+        ],
+        "is_relief_refinance": [
+          "false",
+          "true"
+        ]
+      },
+      "num_leaves": 7,
+      "min_data_in_leaf": 5000,
+      "trees": 200,
+      "cv_gini": 0.554553,
+      "edges": [
+        {
+          "parameter": "num_leaves",
+          "value": 7,
+          "neighbour": 31,
+          "gain_pp": 1.6433,
+          "capacity": false
+        },
+        {
+          "parameter": "min_data_in_leaf",
+          "value": 5000,
+          "neighbour": 1000,
+          "gain_pp": 0.0832,
+          "capacity": false
+        }
+      ],
+      "nulls_as_zero": [
+        "is_relief_refinance"
+      ],
+      "shap": [
+        [
+          "classic_fico",
+          0.78166
+        ],
+        [
+          "ltv_indexed",
+          0.497496
+        ],
+        [
+          "num_borrowers_group",
+          0.391541
+        ],
+        [
+          "orig_dti",
+          0.181633
+        ],
+        [
+          "is_relief_refinance",
+          0.062938
+        ]
+      ],
+      "interactions": [
+        [
+          "ltv_indexed",
+          "classic_fico",
+          0.08861
+        ],
+        [
+          "classic_fico",
+          "num_borrowers_group",
+          0.086141
+        ],
+        [
+          "orig_dti",
+          "is_relief_refinance",
+          0.060317
+        ],
+        [
+          "ltv_indexed",
+          "orig_dti",
+          0.056508
+        ],
+        [
+          "classic_fico",
+          "orig_dti",
+          0.044343
+        ],
+        [
+          "num_borrowers_group",
+          "orig_dti",
+          0.040668
+        ],
+        [
+          "ltv_indexed",
+          "num_borrowers_group",
+          0.040045
+        ],
+        [
+          "classic_fico",
+          "is_relief_refinance",
+          0.02153
+        ],
+        [
+          "ltv_indexed",
+          "is_relief_refinance",
+          0.020027
+        ],
+        [
+          "num_borrowers_group",
+          "is_relief_refinance",
+          0.002076
+        ]
+      ],
+      "sha256": {
+        "challenger_a_current.txt": "280aa41bc30e46b588cfd192e45c89335b35956a4f3f8de74798e1238e683547",
+        "challenger_a_current_isotonic.json": "c1bf4ea36a6e98c09dbe3a0e56f54fe330dbf5fa9bfa250ce0c67e8a70f89d08"
+      }
+    },
+    {
+      "variant": "b",
+      "segment": "current",
+      "variables": [
+        "classic_fico",
+        "orig_ltv",
+        "orig_cltv",
+        "ltv_indexed",
+        "orig_dti",
+        "sato",
+        "orig_loan_term",
+        "mi_pct",
+        "delinquency_months",
+        "max_delinquency_12m",
+        "months_delinquent_12m",
+        "upb_ratio",
+        "loan_age_months",
+        "num_units_group",
+        "occupancy_status",
+        "property_type",
+        "loan_purpose",
+        "num_borrowers_group",
+        "first_time_homebuyer",
+        "is_relief_refinance",
+        "judicial_state",
+        "is_modified",
+        "in_forbearance_model",
+        "channel_group"
+      ],
+      "categories": {
+        "num_units_group": [
+          "1",
+          "2",
+          "3-4"
+        ],
+        "occupancy_status": [
+          "I",
+          "P",
+          "S"
+        ],
+        "property_type": [
+          "CO",
+          "CP",
+          "MH",
+          "PU",
+          "SF"
+        ],
+        "loan_purpose": [
+          "C",
+          "N",
+          "P"
+        ]
+      },
+      "binaries": {
+        "num_borrowers_group": [
+          "1",
+          "2+"
+        ],
+        "first_time_homebuyer": [
+          "N",
+          "Y"
+        ],
+        "is_relief_refinance": [
+          "false",
+          "true"
+        ],
+        "judicial_state": [
+          "false",
+          "true"
+        ],
+        "is_modified": [
+          "false",
+          "true"
+        ],
+        "in_forbearance_model": [
+          "false",
+          "true"
+        ],
+        "channel_group": [
+          "retail",
+          "tpo"
+        ]
+      },
+      "num_leaves": 7,
+      "min_data_in_leaf": 5000,
+      "trees": 400,
+      "cv_gini": 0.669344,
+      "edges": [
+        {
+          "parameter": "num_leaves",
+          "value": 7,
+          "neighbour": 31,
+          "gain_pp": 1.1786,
+          "capacity": false
+        },
+        {
+          "parameter": "min_data_in_leaf",
+          "value": 5000,
+          "neighbour": 1000,
+          "gain_pp": 0.463,
+          "capacity": false
+        }
+      ],
+      "nulls_as_zero": [
+        "sato",
+        "orig_loan_term",
+        "mi_pct",
+        "max_delinquency_12m",
+        "months_delinquent_12m",
+        "upb_ratio",
+        "loan_age_months",
+        "is_relief_refinance",
+        "is_modified"
+      ],
+      "shap": [
+        [
+          "classic_fico",
+          0.617586
+        ],
+        [
+          "ltv_indexed",
+          0.579558
+        ],
+        [
+          "loan_age_months",
+          0.437403
+        ],
+        [
+          "num_borrowers_group",
+          0.298219
+        ],
+        [
+          "upb_ratio",
+          0.188086
+        ],
+        [
+          "orig_ltv",
+          0.145971
+        ],
+        [
+          "orig_dti",
+          0.143234
+        ],
+        [
+          "loan_purpose",
+          0.128667
+        ],
+        [
+          "orig_loan_term",
+          0.108233
+        ],
+        [
+          "max_delinquency_12m",
+          0.097974
+        ],
+        [
+          "sato",
+          0.070434
+        ],
+        [
+          "judicial_state",
+          0.066359
+        ],
+        [
+          "orig_cltv",
+          0.063698
+        ],
+        [
+          "channel_group",
+          0.044643
+        ],
+        [
+          "property_type",
+          0.025454
+        ],
+        [
+          "is_relief_refinance",
+          0.020425
+        ],
+        [
+          "months_delinquent_12m",
+          0.018582
+        ],
+        [
+          "first_time_homebuyer",
+          0.00797
+        ],
+        [
+          "num_units_group",
+          0.002553
+        ],
+        [
+          "mi_pct",
+          0.001395
+        ],
+        [
+          "occupancy_status",
+          0.001361
+        ],
+        [
+          "is_modified",
+          0.00053
+        ],
+        [
+          "delinquency_months",
+          0.0
+        ],
+        [
+          "in_forbearance_model",
+          0.0
+        ]
+      ],
+      "interactions": [
+        [
+          "orig_ltv",
+          "ltv_indexed",
+          0.144357
+        ],
+        [
+          "upb_ratio",
+          "loan_age_months",
+          0.100973
+        ],
+        [
+          "orig_ltv",
+          "orig_cltv",
+          0.099997
+        ],
+        [
+          "ltv_indexed",
+          "loan_age_months",
+          0.061178
+        ],
+        [
+          "classic_fico",
+          "loan_age_months",
+          0.056013
+        ],
+        [
+          "classic_fico",
+          "ltv_indexed",
+          0.051827
+        ],
+        [
+          "classic_fico",
+          "num_borrowers_group",
+          0.048913
+        ],
+        [
+          "ltv_indexed",
+          "loan_purpose",
+          0.045842
+        ],
+        [
+          "ltv_indexed",
+          "upb_ratio",
+          0.041949
+        ],
+        [
+          "loan_age_months",
+          "num_borrowers_group",
+          0.037266
+        ]
+      ],
+      "sha256": {
+        "challenger_b_current.txt": "30209b26efe6f99aca8d51ad81e07107f6edb19cc3f934774ef90f1906148a2c",
+        "challenger_b_current_isotonic.json": "0ade24c879f8a37429d68f2b715b3239a416d47df1591c9ee4bfbaed04007dec"
+      }
+    },
+    {
+      "variant": "c",
+      "segment": "current",
+      "variables": [
+        "classic_fico",
+        "orig_ltv",
+        "orig_cltv",
+        "ltv_indexed",
+        "orig_dti",
+        "sato",
+        "orig_loan_term",
+        "mi_pct",
+        "delinquency_months",
+        "upb_ratio",
+        "loan_age_months",
+        "num_units_group",
+        "occupancy_status",
+        "property_type",
+        "loan_purpose",
+        "num_borrowers_group",
+        "first_time_homebuyer",
+        "is_relief_refinance",
+        "judicial_state",
+        "is_modified",
+        "in_forbearance_model",
+        "channel_group"
+      ],
+      "categories": {
+        "num_units_group": [
+          "1",
+          "2",
+          "3-4"
+        ],
+        "occupancy_status": [
+          "I",
+          "P",
+          "S"
+        ],
+        "property_type": [
+          "CO",
+          "CP",
+          "MH",
+          "PU",
+          "SF"
+        ],
+        "loan_purpose": [
+          "C",
+          "N",
+          "P"
+        ]
+      },
+      "binaries": {
+        "num_borrowers_group": [
+          "1",
+          "2+"
+        ],
+        "first_time_homebuyer": [
+          "N",
+          "Y"
+        ],
+        "is_relief_refinance": [
+          "false",
+          "true"
+        ],
+        "judicial_state": [
+          "false",
+          "true"
+        ],
+        "is_modified": [
+          "false",
+          "true"
+        ],
+        "in_forbearance_model": [
+          "false",
+          "true"
+        ],
+        "channel_group": [
+          "retail",
+          "tpo"
+        ]
+      },
+      "num_leaves": 31,
+      "min_data_in_leaf": 1000,
+      "trees": 200,
+      "cv_gini": 0.604357,
+      "edges": [
+        {
+          "parameter": "num_leaves",
+          "value": 31,
+          "neighbour": 7,
+          "gain_pp": 0.6693,
+          "capacity": true
+        },
+        {
+          "parameter": "min_data_in_leaf",
+          "value": 1000,
+          "neighbour": 5000,
+          "gain_pp": 0.0722,
+          "capacity": true
+        }
+      ],
+      "nulls_as_zero": [
+        "sato",
+        "orig_loan_term",
+        "mi_pct",
+        "upb_ratio",
+        "loan_age_months",
+        "is_relief_refinance",
+        "is_modified"
+      ],
+      "shap": [
+        [
+          "classic_fico",
+          0.730975
+        ],
+        [
+          "ltv_indexed",
+          0.561575
+        ],
+        [
+          "loan_age_months",
+          0.485084
+        ],
+        [
+          "num_borrowers_group",
+          0.366419
+        ],
+        [
+          "upb_ratio",
+          0.214787
+        ],
+        [
+          "orig_dti",
+          0.157175
+        ],
+        [
+          "orig_ltv",
+          0.12619
+        ],
+        [
+          "loan_purpose",
+          0.119569
+        ],
+        [
+          "orig_loan_term",
+          0.078028
+        ],
+        [
+          "sato",
+          0.074235
+        ],
+        [
+          "orig_cltv",
+          0.06586
+        ],
+        [
+          "judicial_state",
+          0.061634
+        ],
+        [
+          "channel_group",
+          0.047279
+        ],
+        [
+          "property_type",
+          0.017536
+        ],
+        [
+          "is_relief_refinance",
+          0.017045
+        ],
+        [
+          "first_time_homebuyer",
+          0.008094
+        ],
+        [
+          "occupancy_status",
+          0.006183
+        ],
+        [
+          "mi_pct",
+          0.005985
+        ],
+        [
+          "num_units_group",
+          0.004511
+        ],
+        [
+          "is_modified",
+          0.000141
+        ],
+        [
+          "delinquency_months",
+          0.0
+        ],
+        [
+          "in_forbearance_model",
+          0.0
+        ]
+      ],
+      "interactions": [
+        [
+          "orig_ltv",
+          "ltv_indexed",
+          0.1582
+        ],
+        [
+          "upb_ratio",
+          "loan_age_months",
+          0.131373
+        ],
+        [
+          "ltv_indexed",
+          "loan_age_months",
+          0.120649
+        ],
+        [
+          "classic_fico",
+          "ltv_indexed",
+          0.091211
+        ],
+        [
+          "classic_fico",
+          "loan_age_months",
+          0.081545
+        ],
+        [
+          "classic_fico",
+          "num_borrowers_group",
+          0.074423
+        ],
+        [
+          "orig_ltv",
+          "orig_cltv",
+          0.070204
+        ],
+        [
+          "ltv_indexed",
+          "upb_ratio",
+          0.057957
+        ],
+        [
+          "ltv_indexed",
+          "orig_dti",
+          0.048551
+        ],
+        [
+          "orig_cltv",
+          "ltv_indexed",
+          0.044566
+        ]
+      ],
+      "sha256": {
+        "challenger_c_current.txt": "c8e3928765a171b415dc475ec41529ea603a3d8ad652af83af0968bced296a85",
+        "challenger_c_current_isotonic.json": "620e447f661b1f83c92a05b311794e383bda5d85e63eda47b613143cc6ddcd49"
+      }
+    },
+    {
+      "variant": "a",
+      "segment": "delinquent",
+      "variables": [
+        "ltv_indexed",
+        "delinquency_months",
+        "orig_dti",
+        "is_relief_refinance"
+      ],
+      "categories": {},
+      "binaries": {
+        "is_relief_refinance": [
+          "false",
+          "true"
+        ]
+      },
+      "num_leaves": 4,
+      "min_data_in_leaf": 500,
+      "trees": 50,
+      "cv_gini": 0.412041,
+      "edges": [
+        {
+          "parameter": "num_leaves",
+          "value": 4,
+          "neighbour": 15,
+          "gain_pp": 0.3035,
+          "capacity": false
+        },
+        {
+          "parameter": "min_data_in_leaf",
+          "value": 500,
+          "neighbour": 100,
+          "gain_pp": 0.1812,
+          "capacity": false
+        },
+        {
+          "parameter": "trees",
+          "value": 50,
+          "neighbour": 100,
+          "gain_pp": 0.0472,
+          "capacity": false
+        }
+      ],
+      "nulls_as_zero": [
+        "delinquency_months"
+      ],
+      "shap": [
+        [
+          "delinquency_months",
+          0.527299
+        ],
+        [
+          "ltv_indexed",
+          0.230501
+        ],
+        [
+          "orig_dti",
+          0.033621
+        ],
+        [
+          "is_relief_refinance",
+          0.0
+        ]
+      ],
+      "interactions": [
+        [
+          "ltv_indexed",
+          "delinquency_months",
+          0.024311
+        ],
+        [
+          "ltv_indexed",
+          "orig_dti",
+          0.013525
+        ],
+        [
+          "delinquency_months",
+          "orig_dti",
+          0.01299
+        ],
+        [
+          "delinquency_months",
+          "is_relief_refinance",
+          0.0
+        ],
+        [
+          "ltv_indexed",
+          "is_relief_refinance",
+          0.0
+        ],
+        [
+          "orig_dti",
+          "is_relief_refinance",
+          0.0
+        ]
+      ],
+      "sha256": {
+        "challenger_a_delinquent.txt": "c0351c5f1cae50f5e4c3f09eb4f965067de9444e1966ad2eaba5eb30a9bd70e0",
+        "challenger_a_delinquent_isotonic.json": "69202f081b3bed22b24b66cde97f0e6805a03514e48e313f264c736d1f69700a"
+      }
+    },
+    {
+      "variant": "b",
+      "segment": "delinquent",
+      "variables": [
+        "classic_fico",
+        "orig_ltv",
+        "orig_cltv",
+        "ltv_indexed",
+        "orig_dti",
+        "sato",
+        "orig_loan_term",
+        "mi_pct",
+        "delinquency_months",
+        "max_delinquency_12m",
+        "months_delinquent_12m",
+        "upb_ratio",
+        "loan_age_months",
+        "num_units_group",
+        "occupancy_status",
+        "property_type",
+        "loan_purpose",
+        "num_borrowers_group",
+        "first_time_homebuyer",
+        "is_relief_refinance",
+        "judicial_state",
+        "is_modified",
+        "in_forbearance_model",
+        "channel_group"
+      ],
+      "categories": {
+        "num_units_group": [
+          "1",
+          "2",
+          "3-4"
+        ],
+        "occupancy_status": [
+          "I",
+          "P",
+          "S"
+        ],
+        "property_type": [
+          "CO",
+          "CP",
+          "MH",
+          "PU",
+          "SF"
+        ],
+        "loan_purpose": [
+          "C",
+          "N",
+          "P"
+        ]
+      },
+      "binaries": {
+        "num_borrowers_group": [
+          "1",
+          "2+"
+        ],
+        "first_time_homebuyer": [
+          "N",
+          "Y"
+        ],
+        "is_relief_refinance": [
+          "false",
+          "true"
+        ],
+        "judicial_state": [
+          "false",
+          "true"
+        ],
+        "is_modified": [
+          "false",
+          "true"
+        ],
+        "in_forbearance_model": [
+          "false",
+          "true"
+        ],
+        "channel_group": [
+          "retail",
+          "tpo"
+        ]
+      },
+      "num_leaves": 15,
+      "min_data_in_leaf": 500,
+      "trees": 100,
+      "cv_gini": 0.463081,
+      "edges": [
+        {
+          "parameter": "num_leaves",
+          "value": 15,
+          "neighbour": 4,
+          "gain_pp": 1.4536,
+          "capacity": true
+        },
+        {
+          "parameter": "min_data_in_leaf",
+          "value": 500,
+          "neighbour": 100,
+          "gain_pp": 0.5421,
+          "capacity": false
+        }
+      ],
+      "nulls_as_zero": [
+        "orig_ltv",
+        "orig_cltv",
+        "sato",
+        "orig_loan_term",
+        "mi_pct",
+        "delinquency_months",
+        "max_delinquency_12m",
+        "months_delinquent_12m",
+        "upb_ratio",
+        "loan_age_months",
+        "is_relief_refinance",
+        "channel_group"
+      ],
+      "shap": [
+        [
+          "delinquency_months",
+          0.496761
+        ],
+        [
+          "ltv_indexed",
+          0.274089
+        ],
+        [
+          "max_delinquency_12m",
+          0.22807
+        ],
+        [
+          "months_delinquent_12m",
+          0.120194
+        ],
+        [
+          "loan_age_months",
+          0.087305
+        ],
+        [
+          "upb_ratio",
+          0.06245
+        ],
+        [
+          "orig_dti",
+          0.056155
+        ],
+        [
+          "loan_purpose",
+          0.053238
+        ],
+        [
+          "orig_ltv",
+          0.049867
+        ],
+        [
+          "classic_fico",
+          0.034916
+        ],
+        [
+          "num_borrowers_group",
+          0.021354
+        ],
+        [
+          "judicial_state",
+          0.018666
+        ],
+        [
+          "orig_cltv",
+          0.017288
+        ],
+        [
+          "orig_loan_term",
+          0.01577
+        ],
+        [
+          "sato",
+          0.012927
+        ],
+        [
+          "property_type",
+          0.005389
+        ],
+        [
+          "occupancy_status",
+          0.00522
+        ],
+        [
+          "channel_group",
+          0.005068
+        ],
+        [
+          "mi_pct",
+          0.002123
+        ],
+        [
+          "is_relief_refinance",
+          0.001471
+        ],
+        [
+          "first_time_homebuyer",
+          0.001011
+        ],
+        [
+          "num_units_group",
+          0.000436
+        ],
+        [
+          "in_forbearance_model",
+          0.0
+        ],
+        [
+          "is_modified",
+          0.0
+        ]
+      ],
+      "interactions": [
+        [
+          "delinquency_months",
+          "max_delinquency_12m",
+          0.080814
+        ],
+        [
+          "delinquency_months",
+          "months_delinquent_12m",
+          0.070644
+        ],
+        [
+          "ltv_indexed",
+          "months_delinquent_12m",
+          0.068759
+        ],
+        [
+          "orig_ltv",
+          "ltv_indexed",
+          0.044365
+        ],
+        [
+          "ltv_indexed",
+          "loan_age_months",
+          0.039591
+        ],
+        [
+          "classic_fico",
+          "loan_age_months",
+          0.037169
+        ],
+        [
+          "ltv_indexed",
+          "delinquency_months",
+          0.025899
+        ],
+        [
+          "max_delinquency_12m",
+          "months_delinquent_12m",
+          0.025329
+        ],
+        [
+          "months_delinquent_12m",
+          "loan_age_months",
+          0.024384
+        ],
+        [
+          "ltv_indexed",
+          "max_delinquency_12m",
+          0.023606
+        ]
+      ],
+      "sha256": {
+        "challenger_b_delinquent.txt": "0844ad1b82885f20ee7ba802e94a4ce55b1dbdf0fa25bb6219b9e799874c072b",
+        "challenger_b_delinquent_isotonic.json": "591c3def2f4de79a18c9173a8c7979c837e4b3e71ffd1b9cd2b0294b838d906e"
+      }
+    }
+  ]
+}

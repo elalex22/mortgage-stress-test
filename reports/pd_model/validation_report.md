@@ -27,7 +27,7 @@ Comprobaciones que no se cumplen:
 - test in-time: 61.6 % [60.7, 62.6], cumple; el 60 % queda fuera del intervalo: la distancia es clara.
 - OOT normal: 52.4 % [51.0, 53.8], NO cumple; el 60 % queda fuera del intervalo: la distancia es clara.
 
-**Limitación y plan de análisis (decisión 64, escrito antes de ver el resultado).** El modelo no llega al Gini mínimo en `current`. El umbral no se baja. El LightGBM se comparará con la scorecard en las mismas muestras:
+**Limitación y plan de análisis (decisión 64, escrito antes de ver el resultado).** El modelo no llega al Gini mínimo en `current`. El umbral no se baja. El LightGBM se compara con la scorecard en las mismas muestras (sección 9):
 
 - si la supera en más de 5 puntos, el límite está en la forma del modelo (interacciones, tramos, segmentación);
 - si la diferencia no se distingue de 0, apunta a la información disponible en el SFLLD;
@@ -277,7 +277,109 @@ Tasa observada con `main` y con `strict` frente a la PD, por trimestre: `strict_
 
 ## 9. Retador
 
-Pendiente: el LightGBM se compara con la scorecard en la entrega siguiente (§5.2).
+El LightGBM es un diagnóstico (decisiones 68-72): dice si a la scorecard le falta forma o información. No interviene en el veredicto ni sustituye al campeón. **A** usa las variables de la scorecard; **B**, todas las candidatas; **C**, las de B sin el historial de mora. S es la scorecard.
+
+### Gini de cada modelo
+
+| segmento | modelo | train | test in-time | OOT moratoria | OOT normal |
+|---|---|---|---|---|---|
+| current | scorecard | 62.1 % [61.3, 62.9] | 61.6 % [60.7, 62.6] | 35.5 % [32.8, 38.3] | 52.4 % [51.0, 53.8] |
+| current | LGBM-A | 64.8 % [64.0, 65.6] | 63.4 % [62.4, 64.3] | 37.6 % [35.0, 40.2] | 54.0 % [52.8, 55.3] |
+| current | LGBM-B | 75.7 % [75.1, 76.4] | 74.0 % [73.2, 74.8] | 50.4 % [47.8, 53.1] | 65.7 % [64.7, 66.9] |
+| current | LGBM-C | 76.8 % [76.2, 77.4] | 69.7 % [68.8, 70.5] | 42.2 % [39.7, 44.8] | 57.0 % [55.9, 58.2] |
+| delinquent | scorecard | 43.3 % [41.9, 44.6] | 45.0 % [43.4, 46.5] | 9.8 % [7.5, 12.0] | 35.7 % [34.4, 37.1] |
+| delinquent | LGBM-A | 43.5 % [42.2, 44.8] | 45.0 % [43.5, 46.5] | 9.8 % [7.7, 11.9] | 35.7 % [34.3, 37.0] |
+| delinquent | LGBM-B | 54.2 % [53.1, 55.4] | 51.7 % [50.4, 53.0] | 4.6 % [2.5, 6.6] | 41.2 % [40.1, 42.5] |
+| total | scorecard | 75.5 % [75.0, 76.1] | 74.9 % [74.3, 75.6] | 71.0 % [69.5, 72.5] | 74.9 % [74.2, 75.7] |
+| total | LGBM-A | 77.2 % [76.6, 77.7] | 76.0 % [75.4, 76.6] | 71.8 % [70.4, 73.2] | 75.7 % [75.0, 76.5] |
+| total | LGBM-B | 83.9 % [83.5, 84.4] | 82.6 % [82.1, 83.2] | 76.9 % [75.5, 78.3] | 81.6 % [81.0, 82.2] |
+
+### Diferencias
+
+Bootstrap pareado: en cada réplica, los mismos préstamos para los dos modelos. El Gini del retador usa su score sin calibrar. En el train, el retador puntúa las filas con las que se ajustó: ahí su ventaja no prueba nada.
+
+| segmento | diferencia (pp) [IC 95 %] | train | test in-time | OOT moratoria | OOT normal |
+|---|---|---|---|---|---|
+| current | A − S: otra forma, mismas variables | +2.7 [+2.5, +3.0] | +1.7 [+1.5, +2.0] | +2.1 [+1.4, +2.7] | +1.6 [+1.3, +1.9] |
+| current | B − S: todas las candidatas | +13.7 [+13.1, +14.2] | +12.3 [+11.8, +12.9] | +14.9 [+12.9, +17.1] | +13.3 [+12.4, +14.2] |
+| current | B − A: lo que añade la selección | +10.9 [+10.5, +11.5] | +10.6 [+10.1, +11.2] | +12.9 [+10.9, +14.9] | +11.7 [+10.8, +12.6] |
+| current | C − S: todas menos el historial de mora | +14.7 [+14.1, +15.2] | +8.0 [+7.5, +8.5] | +6.7 [+5.1, +8.4] | +4.6 [+3.8, +5.4] |
+| current | C − A: selección, sin historial de mora | +12.0 [+11.5, +12.5] | +6.3 [+5.8, +6.7] | +4.7 [+3.1, +6.1] | +3.0 [+2.3, +3.7] |
+| current | B − C: historial de mora | -1.0 [-1.4, -0.6] | +4.3 [+3.9, +4.7] | +8.2 [+6.8, +9.6] | +8.7 [+8.0, +9.4] |
+| delinquent | A − S: otra forma, mismas variables | +0.2 [+0.0, +0.4] | +0.0 [-0.2, +0.2] | +0.0 [-0.6, +0.6] | -0.1 [-0.3, +0.2] |
+| delinquent | B − S: todas las candidatas | +10.9 [+10.1, +11.7] | +6.7 [+5.7, +7.7] | -5.2 [-6.8, -3.5] | +5.5 [+4.7, +6.4] |
+| delinquent | B − A: lo que añade la selección | +10.7 [+9.9, +11.5] | +6.7 [+5.7, +7.6] | -5.2 [-6.8, -3.7] | +5.6 [+4.8, +6.4] |
+| total | A − S: otra forma, mismas variables | +1.7 [+1.5, +1.8] | +1.1 [+0.9, +1.3] | +0.8 [+0.5, +1.1] | +0.8 [+0.7, +1.0] |
+| total | B − S: todas las candidatas | +8.4 [+8.1, +8.7] | +7.7 [+7.3, +8.1] | +5.8 [+5.0, +6.7] | +6.7 [+6.2, +7.2] |
+| total | B − A: lo que añade la selección | +6.7 [+6.5, +7.1] | +6.6 [+6.3, +6.9] | +5.0 [+4.3, +5.8] | +5.9 [+5.4, +6.3] |
+
+Por año (CV y OOT): `model_comparison.csv` y `challenger_gap.png`.
+
+### Lectura (`current`, OOT normal)
+
+La regla se fijó antes de entrenar (decisión 70). Las demás muestras son apoyo y no dirimen.
+
+- **A − S: otra forma, mismas variables:** +1.6 [+1.3, +1.9] pp: entre medias.
+- **B − S: todas las candidatas:** +13.3 [+12.4, +14.2] pp: supera el umbral.
+
+**Conclusión: Mixto.** La diferencia no permite señalar una sola causa. Se informa el reparto de B - S sin forzar una conclusión.
+
+**Reparto de B − S** (+13.3 pp): forma +1.6, selección sin historial +3.0, historial de mora +8.7. Cada parte es lo que aporta por encima de la anterior: con otro orden, el reparto sería distinto.
+
+**Ganar no es aprobar.** El Gini de LGBM-B es 65.7 % [64.7, 66.9]: llega al mínimo de A3 (60 %).
+
+### Esperado y observado
+
+Los rangos se escribieron antes de entrenar (decisión 70).
+
+| diferencia | segmento | muestra | esperado (pp) | observado | dentro |
+|---|---|---|---|---|---|
+| A − S | current | test in-time | +1 a +2 | +1.7 [+1.5, +2.0] | sí |
+| A − S | current | OOT normal | +0 a +1.5 | +1.6 [+1.3, +1.9] | no |
+| C − A | current | test in-time | +1 a +3 | +6.3 [+5.8, +6.7] | no |
+| C − A | current | OOT normal | +0 a +2 | +3.0 [+2.3, +3.7] | no |
+| B − C | current | test in-time | +2 a +5 | +4.3 [+3.9, +4.7] | sí |
+| B − C | current | OOT normal | +2 a +5 | +8.7 [+8.0, +9.4] | no |
+| B − S | current | test in-time | +4 a +9 | +12.3 [+11.8, +12.9] | no |
+| B − S | current | OOT normal | +2 a +7 | +13.3 [+12.4, +14.2] | no |
+| A − S | delinquent | test in-time | +1 a +3 | +0.0 [-0.2, +0.2] | no |
+| A − S | delinquent | OOT normal | -1 a +2 | -0.1 [-0.3, +0.2] | sí |
+
+### Qué usa el retador
+
+| modelo | segmento | mayor abs(SHAP) medio | par con más interacción |
+|---|---|---|---|
+| LGBM-A | current | `classic_fico`, `ltv_indexed`, `num_borrowers_group` | `ltv_indexed` × `classic_fico` |
+| LGBM-A | delinquent | `delinquency_months`, `ltv_indexed`, `orig_dti` | `ltv_indexed` × `delinquency_months` |
+| LGBM-B | current | `classic_fico`, `ltv_indexed`, `loan_age_months` | `orig_ltv` × `ltv_indexed` |
+| LGBM-B | delinquent | `delinquency_months`, `ltv_indexed`, `max_delinquency_12m` | `delinquency_months` × `max_delinquency_12m` |
+| LGBM-C | current | `classic_fico`, `ltv_indexed`, `loan_age_months` | `orig_ltv` × `ltv_indexed` |
+
+Detalle y cómo leerlo: `challenger_summary.md`.
+
+### Hallazgos
+
+- LGBM-B supera a la scorecard en 12.3 puntos de Gini en el test in-time, al corriente (umbral: 5). El campeón no cambia.
+- LGBM-B supera a la scorecard en 6.7 puntos de Gini en el test in-time, en mora (umbral: 5). El campeón no cambia.
+- LGBM-B supera a la scorecard en 7.7 puntos de Gini en el test in-time, total de la cartera (umbral: 5). El campeón no cambia.
+- LGBM-B supera a la scorecard en 13.3 puntos de Gini en el OOT normal, al corriente (umbral: 5). El campeón no cambia.
+- LGBM-B supera a la scorecard en 5.5 puntos de Gini en el OOT normal, en mora (umbral: 5). El campeón no cambia.
+- LGBM-B supera a la scorecard en 6.7 puntos de Gini en el OOT normal, total de la cartera (umbral: 5). El campeón no cambia.
+- LGBM-A, `current`: `num_leaves` = 7 (borde simple): gana 1.64 pp de Gini de CV a 31; `min_data_in_leaf` = 5000 (borde simple): gana 0.08 pp de Gini de CV a 1000.
+- LGBM-A, `delinquent`: `num_leaves` = 4 (borde simple): gana 0.30 pp de Gini de CV a 15; `min_data_in_leaf` = 500 (borde simple): gana 0.18 pp de Gini de CV a 100; `trees` = 50 (borde simple): gana 0.05 pp de Gini de CV a 100.
+- LGBM-B, `current`: `num_leaves` = 7 (borde simple): gana 1.18 pp de Gini de CV a 31; `min_data_in_leaf` = 5000 (borde simple): gana 0.46 pp de Gini de CV a 1000.
+- LGBM-B, `delinquent`: `num_leaves` = 15 (límite de capacidad): gana 1.45 pp de Gini de CV a 4; `min_data_in_leaf` = 500 (borde simple): gana 0.54 pp de Gini de CV a 100.
+- LGBM-C, `current`: `num_leaves` = 31 (límite de capacidad): gana 0.67 pp de Gini de CV a 7; `min_data_in_leaf` = 1000 (límite de capacidad): gana 0.07 pp de Gini de CV a 5000.
+- LGBM-B, `current`, test in-time: <10 filas con `mi_pct` nula, que el modelo trata como un 0 porque no vio ningún nulo al ajustar.
+- LGBM-C, `current`, test in-time: <10 filas con `mi_pct` nula, que el modelo trata como un 0 porque no vio ningún nulo al ajustar.
+- LGBM-B, `current`, OOT moratoria: <10 filas con `mi_pct` nula, que el modelo trata como un 0 porque no vio ningún nulo al ajustar.
+- LGBM-C, `current`, OOT moratoria: <10 filas con `mi_pct` nula, que el modelo trata como un 0 porque no vio ningún nulo al ajustar.
+- LGBM-B, `delinquent`, test in-time: <10 filas con `orig_ltv` nula, que el modelo trata como un 0 porque no vio ningún nulo al ajustar.
+- LGBM-B, `delinquent`, test in-time: <10 filas con `orig_cltv` nula, que el modelo trata como un 0 porque no vio ningún nulo al ajustar.
+- LGBM-B, `delinquent`, test in-time: <10 filas con `mi_pct` nula, que el modelo trata como un 0 porque no vio ningún nulo al ajustar.
+- LGBM-B, `delinquent`, test in-time: <10 filas con `channel_group` nula, que el modelo trata como un 0 porque no vio ningún nulo al ajustar.
+- LGBM-B, `delinquent`, OOT moratoria: <10 filas con `orig_cltv` nula, que el modelo trata como un 0 porque no vio ningún nulo al ajustar.
+- LGBM-B, `delinquent`, OOT normal: <10 filas con `orig_cltv` nula, que el modelo trata como un 0 porque no vio ningún nulo al ajustar.
 
 ## 10. Limitaciones
 
