@@ -1332,6 +1332,15 @@ Es la decisión que pedían la 64 y SPEC_fase2 §11.10. La toma el usuario, con 
 - **Examen:** el sobreajuste, con los buckets [50, 100) del desarrollo. El decisivo, con snapshots **desde 2026-06**: los tres anteriores
   comparten entre 3 y 9 meses de impagos con el OOT ya visto.
 
+**Nota del 2026-12-27, posterior al prerregistro: la justificación sobre los años 2 a 6 era errónea.**
+- **Qué falla:** se dijo que se confundían con la crisis y que su efecto se contaría dos veces. Al ajustar por trimestre, la subida no cambia
+  ("Antigüedad por épocas: resultado"). No están confundidos con el **periodo**, sino posiblemente con la **cosecha** o la **selección**.
+- **Qué se mantiene:** lo prerregistrado, sin tocar el documento. Solo el año 0 es obligatorio, y `loan_age_months` continua sigue como candidata.
+- **La razón que queda es más débil.** No se sabe si el efecto es de la edad, de la cosecha o de la selección, y fijarlo en la PD supondría que se repetirá.
+  Además, cambiar el diseño después de ver un resultado anularía el prerregistro.
+- **Consecuencia para E0:** el cociente del año 0 va de 0,40 a 0,68 según la época. Una sola corrección, la que pide el train (0,50), lo dejaría entre 0,80 y
+  1,36, en una cuenta aproximada. `first_year` puede fallar E0 por exceso, como ya se preveía, y quedarse en el límite por defecto. El ±0,20 no cambia.
+
 ## Lectura de la serie O/E (2026-12-27)
 
 `pd.score` se ejecutó con datos reales en las dos variantes: 22.558.342 filas en `main` y 22.392.411 en `strict`. La serie tiene 94 trimestres, de
@@ -1380,6 +1389,36 @@ ejecutado con datos reales.
 - **Límite:** en un mismo trimestre, edad y cosecha son lo mismo. Lo que quede tras ajustar puede ser de cualquiera de las dos.
 - **El agregado ya se conoce** (`calibration_by_age.csv`): el cociente del año 0 es 0,50 en el train, 0,53 en el test in-time y 0,62 en el OOT normal. Lo que no
   se ha visto es su reparto por épocas dentro del desarrollo, ni la curva ajustada.
+
+### Antigüedad por épocas: resultado
+
+El usuario ejecutó la consulta con datos reales después de publicar las reglas (`e81ecb5`). Aquí solo se copian agregados de `current`, variante `main`.
+
+| | Antes (2002-2006) | Crisis (2007-2011) | Después (2012-2018) | Separación (2019) | OOT moratoria | OOT normal |
+|---|---|---|---|---|---|---|
+| O/E del año 0 / O/E del resto | 0,52 | 0,68 | 0,40 | 0,53 | 0,45 | 0,62 |
+
+| O/E respecto al del año 1 (desarrollo) | Sin ajustar | Ajustado por trimestre |
+|---|---|---|
+| Año 0 | 0,62 | 0,70 |
+| Años 2 a 6 | 1,26 | 1,26 |
+| Años 7 y siguientes | 1,39 | 2,10 |
+
+**Lectura con las reglas: año 0, APOYADA; años 2 a 6, NO APOYADA.** La segunda hipótesis era la que justificaba parte del diseño de la v2, y era errónea: ver
+la nota de la decisión 73.
+
+- **El año 0 se comporta como seasoning.** El cociente está por debajo de 0,80 en las seis épocas, con cosechas distintas en cada una. No es constante: va de 0,40
+  a 0,68.
+  - **El máximo es la crisis.** Dos hipótesis, NO comprobadas: impagos tempranos de las cosechas de 2006-2007, o una crisis que golpea a todas las edades
+    y acerca el año 0 al resto. La consulta no separa cosechas.
+- **El periodo no explica los años 2 a 6.** Al comparar préstamos del mismo trimestre, la subida desde el año 1 sigue siendo del 26 %. Quedan dos
+  explicaciones que esta consulta no separa: **seasoning real y efecto cosecha,** porque dentro de un trimestre cada edad es una cosecha distinta.
+- **Los veteranos impagan mucho más de lo que predice la PD, en comparación con los demás.** Al ajustar, los años 7 y siguientes pasan de 1,39 a 2,10 veces el
+  año 1. Pesan más en trimestres con O/E bajo, y eso tapaba su exceso.
+  - **Hipótesis, NO comprobada: selección adversa** (*burnout*). Los solventes refinancian y se van; quedan los que no pudieron.
+  - **Qué la comprobaría:** comparar, a igual edad, cosechas con mucho y con poco prepago.
+- **Relativo no es absoluto.** En el OOT normal, el O/E de los años 7 y siguientes es de 0,99, frente a 0,71 en todo `current` (`calibration_by_age.csv`). La PD
+  acierta en ellos y sobra en los demás. Se quedaría corta si el satélite bajase el nivel de todos por igual.
 
 ## Detalles fijados al redactar
 

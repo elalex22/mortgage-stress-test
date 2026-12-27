@@ -7,7 +7,8 @@ que queda abierto.
 - El satélite se estima sobre el **O/E por trimestre**, no sobre la tasa bruta: el HPI ya está en la PD vía `ltv_indexed`
   (decisión 53; SPEC_fase2 §12).
 - La scorecard está congelada (decisión 52) y no se modifica por el seasoning.
-- El satélite **controla la composición por antigüedad**, con un planteamiento edad-periodo-cohorte (decisión 67).
+- El satélite **controla la composición por antigüedad**, con un planteamiento edad-periodo-cohorte (decisión 67). La consulta por épocas lo refuerza:
+  **tiene que controlar antigüedad y cosecha, no solo el periodo** (entrada 1). Las tres a la vez exigen una restricción, que se decide en la entrevista.
 - Se parte de la scorecard actual, **rechazada por A2 y A3** (decisión 73). El satélite corrige el nivel, no el orden entre préstamos.
 - La mora de los préstamos con ayuda se trata aquí, con el **overlay por segmento**, y no en la scorecard (decisión 73).
 
@@ -45,8 +46,12 @@ Detalle en la 0002, "Lectura de la serie O/E".
   O/E sube, y un satélite sin control lo atribuiría a la macro.
 - **La dificultad:** `cohorte = periodo − edad`. Con las tres se conoce una a partir de las otras dos, así que sus tendencias
   lineales no se pueden separar sin imponer una restricción.
-- **Hipótesis por contrastar** (decisión 73): el O/E bajo del año 0 sería seasoning y aparecería en todas las épocas; el de los años 2 a 6
-  estaría confundido con la crisis. La consulta `scripts/oe_by_age_and_epoch.py` la contrasta, con las reglas escritas antes (0002).
+- **Contrastado por épocas** (0002, "Antigüedad por épocas: resultado"; `scripts/oe_by_age_and_epoch.py`):
+  - **Año 0:** su O/E es entre 0,40 y 0,68 veces el del resto en las seis épocas. Se comporta como seasoning, pero su tamaño cambia con la época.
+  - **Años 2 a 6:** un 26 % por encima del año 1, con y sin ajuste por trimestre. **El periodo no lo explica:** queda seasoning o cosecha.
+  - **Años 7 y siguientes:** 2,10 veces el año 1 al ajustar, frente a 1,39 sin ajustar. Hipótesis no comprobada: selección adversa por prepago.
+- **La PD se queda corta con los préstamos veteranos, en relación con los demás del mismo trimestre.** En términos absolutos no siempre: en el OOT normal su O/E
+  es de 0,99, frente a 0,71 en todo `current`. Un satélite que mueva a todos por igual los subestimaría.
 - **Con la v1, el satélite controla también el año 0.** Si algún día se estima sobre la v2, que ya lo lleva en la PD (`first_year`), no debe
   volver a controlarlo: se contaría dos veces.
 
@@ -82,12 +87,15 @@ Detalle en la 0002, "Lectura de la serie O/E".
 - **Forma del control por antigüedad:** estimar por celdas edad × trimestre, o por trimestre con el peso de cada edad. En el
   segundo caso, ponderar por defaults esperados, que es el denominador del O/E.
 - **Restricción edad-periodo-cohorte:** por ejemplo, macro en lugar de efectos libres de periodo, o sin efecto de cohorte
-  porque FICO, DTI y LTV ya describen la originación.
+  porque FICO, DTI y LTV ya describen la originación. Esta segunda opción pierde fuerza: la consulta deja un efecto de edad o de cosecha que la PD no
+  recoge, así que habría que justificarla.
+- **Separar cosecha y selección:** si se compara, a igual edad, cosechas con mucho y con poco prepago, para saber si el exceso de los veteranos se repetirá.
 - **Si el control se aplica solo a `current`:** en `delinquent` el O/E es casi plano en el desarrollo, pero no en el OOT.
 - **Qué hacer con 2020-2021:** excluirlo del satélite, marcarlo o aplicar el overlay por segmento.
 - **Ayudas en los escenarios:** si cada escenario supone o no programas de ayuda, qué parte de `delinquent` entraría en ellos y si el
   overlay se aplica solo a esas filas. También, si el O/E histórico se controla por el peso de las ayudas de cada trimestre.
 - **Proyección en la Fase 4:** la edad avanza con el horizonte, así que su efecto tiene que entrar en la PD proyectada y no
-  solo usarse para limpiar el coeficiente macro.
+  solo usarse para limpiar el coeficiente macro. Durante el escenario la cartera envejece: si se ignora, la pérdida de los veteranos saldrá baja, y la de los
+  préstamos en su primer año, alta.
 - **Territorios sin HPI:** excluirlos del satélite y darles un ajuste aparte, aplicarles la sensibilidad media de la cartera
   o buscar otro índice de precios. En todo caso, decir cuánta exposición queda sin respuesta al HPI.

@@ -160,7 +160,9 @@ def read_middle_years(curves: Mapping[str, Curve]) -> Reading:
     if raw <= 0:
         return Reading("sin lectura", "el O/E no sube del año 1 a los años 2-6")
     removed = round(1 - adjusted / raw, DIGITS)
-    detail = f"subida del {100 * raw:.0f} % sin ajustar y del {100 * adjusted:.0f} % ajustada: el ajuste quita el {100 * removed:.0f} %"
+    # A entero antes de escribirlo: con `:.0f`, un -0,3 saldría como "-0".
+    before, after, share = (round(100 * v) for v in (raw, adjusted, removed))
+    detail = f"subida del {before} % sin ajustar y del {after} % ajustada: el ajuste quita el {share} %"
     title = "apoyada" if removed >= HALF else "en parte" if removed >= QUARTER else "no apoyada"  # fmt: skip
     return Reading(title, detail)
 

@@ -92,6 +92,14 @@ def test_reading_of_the_middle_years(adjusted, expected):
     assert oe.read_middle_years(curves).title == expected
 
 
+def test_a_tiny_worsening_is_written_as_zero():
+    """El ajuste sube un poco la curva: quita un -0,25 %, que se escribe 0 y no "-0"."""
+    curves = {"1": oe.Curve(1.0, 1.0), "2-6": oe.Curve(1.4, 1.401)}
+    found = oe.read_middle_years(curves)
+    assert found.title == "no apoyada"
+    assert found.detail.endswith("el ajuste quita el 0 %")
+
+
 def test_without_a_rise_there_is_nothing_to_read():
     curves = {"1": oe.Curve(1.0, 1.0), "2-6": oe.Curve(0.9, 1.1)}
     assert oe.read_middle_years(curves).title == "sin lectura"
