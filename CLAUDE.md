@@ -33,6 +33,7 @@ Fases 1 y 2 cerradas (v0.1-fase1 y v0.2-fase2). La siguiente es la Fase 3, que e
 - La scorecard es la campeona aunque su veredicto es RECHAZADO (A2 y A3) (decisión 73): está congelada; no se reentrena, ni se bajan los umbrales, ni se sustituye por el retador. La v2 es trabajo futuro: docs/scorecard_v2_prerregistro.md no se modifica; lo que se aprenda se anota en la 0002.
 - Nunca variables de calendario (snapshot_date, vintage) como predictores, ni las que lo encubren: orig_interest_rate, current_interest_rate y orig_upb (decisión 45) y channel sin agrupar, cuya T solo existe hasta la cosecha 2008 (decisión 58; se usa channel_group). Lista en FORBIDDEN_PREDICTORS de pd/config.py. Las formas del binning se fijan a priori en configs/, nunca mirando los datos. ltv_indexed es obligatoria: si es redundante con orig_ltv, sale orig_ltv.
 - El satélite de la Fase 3 se estima sobre el O/E por trimestre, no sobre la tasa bruta (decisión 53: el HPI ya está en la PD vía ltv_indexed), y controla antigüedad y cosecha, no solo el periodo (decisión 67 y nota de la 73: la scorecard no las incluye y no se modifica). Lo que hereda la Fase 3: docs/contexto_fase3.md.
+- Modelo satélite: docs/SPEC_fase3.md; el porqué, en docs/decisions/0003-modelo-satelite.md (decisiones 74-93). No cambiarlo sin actualizar los dos y los tests; los criterios, el repliegue y las sensibilidades se fijaron antes de estimar.
 - Clave de FRED solo en .env (FRED_API_KEY); nunca en código, logs ni ficheros.
 
 # Trampas del SFLLD
