@@ -415,3 +415,11 @@ de estimar, para que ninguno se elija viendo el resultado. Las reglas están en 
 - **P9, purga de calendario:** como en Newey-West, lo que contamina es la cercanía en el tiempo, no la posición en la muestra.
 - **P10, repliegue sin anclar:** una senda observada no tiene residuo `z − ẑ` que desvanecer.
 - **P8, P11 y P13:** se siguen de la spec (§10 rechaza claves desconocidas, §2.2 no recorta ventanas y §8.1 dice "todos").
+
+**Añadida al escribir los datos macro (2026-12-29), antes de estimar**
+
+- **P14, las alternativas usan 85 trimestres:** la historia de la Fed acaba en 2025T4 y el snapshot 2025-06 necesita 2026T1.
+  Como la ventana no se recorta (§2.2), `gdp_growth`, `mortgage_rate_change` y `bbb_spread` son nulas en ese trimestre. No
+  se rellena con el escenario base (mezclaría una proyección con datos observados) ni con otra fuente (la spec pide la
+  historia de la Fed). El principal no cambia: sale de FRED, que ya publica 2026. Al comparar esas tres sensibilidades con
+  el principal hay que recordar que tienen un trimestre menos.

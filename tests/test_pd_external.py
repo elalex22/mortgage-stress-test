@@ -7,6 +7,7 @@ hace con las respuestas: dónde escribe, cuándo no descarga y, sobre todo, que 
 import io
 import json
 import logging
+import traceback
 import urllib.error
 from pathlib import Path
 
@@ -126,6 +127,14 @@ def test_x02_http_error_never_shows_the_key(tmp_path, monkeypatch, capsys, caplo
     assert KEY not in out.out + out.err + caplog.text
     # Nada a medias en disco.
     assert not list((tmp_path / "external").rglob("*.tmp"))
+
+
+def test_x02_broken_url_never_shows_the_key():
+    """Un espacio en la URL de FRED hace que `http.client` falle antes de conectar y repita la URL, con la clave."""
+    url = f"https://api.stlouisfed.org/fred/ series?api_key={KEY}"
+    with pytest.raises(ExternalError, match="InvalidURL") as error:
+        external._fetch(url, 5, "FRED X", secret=KEY)
+    assert KEY not in "".join(traceback.format_exception(error.value))
 
 
 def test_x02_main_returns_2_without_the_key(tmp_path, monkeypatch, capsys):

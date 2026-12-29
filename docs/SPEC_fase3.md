@@ -475,3 +475,4 @@ en la [0003](decisions/0003-modelo-satelite.md), "Precisiones antes de implement
 | P11 | §7 | El índice de escenario solo existe con la ventana completa (principal: `h` = 0 a 10) |
 | P12 | §7.4 | "Los 6 primeros trimestres" del adverso con ayudas son `h` = 1 a 6 |
 | P13 | §8.1 | `pd.score --config` es `configs/phase3.yaml` por defecto; apunta a `phase2.yaml` con `inputs.phase2_config` |
+| P14 | §2.2, §4.3 | La historia de la Fed acaba en 2025T4: en el snapshot 2025-06 las tres alternativas son nulas y sus sensibilidades usan 85 trimestres (añadida el 2026-12-29) |

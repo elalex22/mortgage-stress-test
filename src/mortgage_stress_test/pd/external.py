@@ -122,7 +122,9 @@ def _fetch(url: str, timeout: int, label: str, secret: str | None = None) -> byt
             return response.read()
     except urllib.error.HTTPError as error:
         message = f"{label}: el servidor respondió HTTP {error.code}"
-    except (urllib.error.URLError, TimeoutError, OSError) as error:
+    except Exception as error:  # noqa: BLE001
+        # Cualquiera, no solo los de red: una URL mal escrita lanza `http.client.InvalidURL` o `ValueError`, y su texto
+        # lleva la URL entera, con la clave.
         message = f"{label}: no se pudo conectar ({type(error).__name__})"
     raise ExternalError(_redact(message, secret)) from None
 

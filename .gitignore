@@ -22,7 +22,9 @@ wheels/
 /models/
 
 # --- Secretos y configuracion personal ---
-.env
+# La clave de FRED. Con comodines: un bloc de notas puede guardar el fichero como .env.txt.
+.env*
+*.env
 CLAUDE.local.md
 .claude/settings.local.json
 
