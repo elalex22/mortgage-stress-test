@@ -433,3 +433,13 @@ de estimar, para que ninguno se elija viendo el resultado. Las reglas están en 
   las ayudas, pero esos 8 trimestres no serían comparables, sobre todo en mora); publicar las dos versiones.
   **Al leer esos trimestres:** la diferencia con lo predicho no es todo el efecto de las ayudas, y quienes no la pidieron son
   un grupo seleccionado.
+
+**Fijadas al planificar la etapa 2 (2026-12-29), con el índice ya calculado y antes de estimar ninguna regresión**
+
+- **P16, diferencias sin constante (decidida por el usuario):** al restar dos trimestres del modelo principal la constante
+  desaparece, así que la versión sin constante es su diferencia exacta. **Descartado:** con constante (daría al índice una
+  tendencia lineal propia que se prolongaría en los escenarios); publicar las dos (una variante que la spec no pide).
+- **P17, más salidas (pedida por el usuario):** al revisar la etapa 1 se vio que el índice sube en los años recientes con la
+  macro tranquila, y eso puede mover el coeficiente del paro y el anclaje. Para poder leerlo se publican los residuos de todos
+  los trimestres, el `r0` de cada especificación y las tres especificaciones de cosecha juntas. No cambia ningún cálculo ni
+  ningún criterio.

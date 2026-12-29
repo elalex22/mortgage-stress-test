@@ -297,3 +297,114 @@ def write_cells(
     path.parent.mkdir(parents=True, exist_ok=True)
     cells.write_parquet(path)
     return path
+
+
+# --- Etapa 2: un mundo con crisis y un índice con coeficientes conocidos -------------------------------------------
+
+INDEX_SPECIFICATIONS = {
+    "main": ("main", "no_cohort", "cohort_pairs", "without_2021"),
+    "strict": ("main",),
+}
+
+
+def crisis_unemployment(year: int, month: int) -> float:
+    t = year + (month - 1) / 12
+    return round(5 + 4 * math.exp(-(((t - 2010) / 1.5) ** 2)) + 0.5 * math.sin(1.7 * t), 4)  # fmt: skip
+
+
+def crisis_hpi(year: int, quarter: int) -> float:
+    t = year + (quarter - 1) / 4
+    return round(200 + 5 * (t - 2000) + 40 * math.exp(-(((t - 2006.5) / 2) ** 2)) + 3 * math.sin(2.3 * t), 4)  # fmt: skip
+
+
+def write_crisis_external(directory: Path) -> Path:
+    """Como `write_external`, pero con una crisis en el paro y en los precios (mismo formato y mismo hueco)."""
+    write_external(directory, ["CA"])
+    write_fred_csv(
+        directory / "fred" / "UNRATE.csv",
+        [
+            (
+                date(y, m, 1).isoformat(),
+                "." if (y, m) == MISSING_MONTH else str(crisis_unemployment(y, m)),
+            )
+            for y, m in months((2000, 1), LAST_MONTH)
+        ],
+    )
+    write_fred_csv(
+        directory / "fred" / "USSTHPI.csv",
+        [
+            (date(y, 3 * q - 2, 1).isoformat(), str(crisis_hpi(y, q)))
+            for y, q in quarters((1999, 1), LAST_QUARTER)
+        ],
+    )
+    return directory
+
+
+def true_variables(day: date) -> tuple[float, float, float]:
+    """`unemp_level`, `unemp_change` y `hpi_growth` de la ventana `t-1` a `t+3`, calculados aparte del código."""
+    t = day.year * 4 + day.month // 3 - 1
+
+    def unemployment_of(q: int) -> float:
+        year, first = q // 4, 3 * (q % 4) + 1
+        values = [
+            crisis_unemployment(year, m)
+            for m in range(first, first + 3)
+            if (year, m) != MISSING_MONTH
+        ]
+        return sum(values) / len(values)
+
+    def price_of(q: int) -> float:
+        return crisis_hpi(q // 4, q % 4 + 1)
+
+    window = [unemployment_of(t + k) for k in range(-1, 4)]
+    return (
+        sum(window) / 5,
+        window[-1] - window[0],
+        math.log(price_of(t + 3) / price_of(t - 1)),
+    )
+
+
+def linear_index(
+    beta: tuple[float, float, float, float], *, noise: float = 0.005, seed: int = 1
+) -> dict[tuple[str, date], float]:
+    """`z = β0 + β1·nivel + β2·cambio + β3·precio + ruido`; en mora, el mismo por 0,6."""
+    rng = np.random.default_rng(seed)
+    out = {}
+    for segment, scale in zip(SEGMENTS, (1.0, 0.6), strict=True):
+        for day in INDEX_QUARTERS:
+            fitted = beta[0] + sum(
+                b * x for b, x in zip(beta[1:], true_variables(day), strict=True)
+            )
+            out[segment, day] = scale * (fitted + noise * rng.standard_normal())
+    return out
+
+
+def write_index(
+    report_dir: Path, variant: str, index: Mapping[tuple[str, date], float]
+) -> Path:
+    """El `index_by_quarter_{v}.csv` que dejaría `satellite.index`, con sus trimestres excluidos."""
+    lines = ["specification,segment,snapshot_date,z,std_error,excluded"]
+    for specification in INDEX_SPECIFICATIONS[variant]:
+        last_excluded = (
+            date(2021, 12, 1) if specification == "without_2021" else date(2021, 3, 1)
+        )
+        for (segment, day), z in index.items():
+            excluded = str(date(2019, 6, 1) <= day <= last_excluded).lower()
+            lines.append(
+                f"{specification},{segment},{day.isoformat()},{z:.6f},0.01,{excluded}"
+            )
+    path = report_dir / f"index_by_quarter_{variant}.csv"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+def write_world(
+    directory: Path, beta: tuple[float, float, float, float]
+) -> tuple[Path, Path]:
+    """Carpetas `external/` y `reports/` con las que puede correr `satellite.fit`."""
+    external = write_crisis_external(directory / "external")
+    reports = directory / "reports"
+    write_index(reports, "main", linear_index(beta))
+    write_index(reports, "strict", linear_index(beta, seed=2))
+    return external, reports

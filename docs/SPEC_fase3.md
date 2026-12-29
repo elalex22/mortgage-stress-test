@@ -287,6 +287,9 @@ nada.
 | `state_contrast.csv` | Coeficientes del panel por estado |
 | `overlay.csv` | Desplazamientos con y sin ayuda y overlay por segmento |
 | `scenario_index.csv` | Índice por escenario, segmento, trimestre y versión de anclaje |
+| `residuals.csv` | `z`, ajustado y residuo de cada trimestre y especificación, con los excluidos (§12, P17) |
+| `anchor.csv` | `r0` (§7.3) de cada especificación en niveles y segmento |
+| `verdict.csv` | Qué usa cada segmento (`main`, `no_price` o `fallback`), en qué paso y si queda aceptado |
 | `satellite_report.md` | Informe: veredicto, limitaciones y lectura |
 | `index_fit.png`, `age_effects.png`, `scenario_index.png` | Índice observado y ajustado (COVID sombreada), curva de edad y sendas |
 
@@ -477,3 +480,5 @@ en la [0003](decisions/0003-modelo-satelite.md), "Precisiones antes de implement
 | P13 | §8.1 | `pd.score --config` es `configs/phase3.yaml` por defecto; apunta a `phase2.yaml` con `inputs.phase2_config` |
 | P14 | §2.2, §4.3 | La historia de la Fed acaba en 2025T4: en el snapshot 2025-06 las tres alternativas son nulas y sus sensibilidades usan 85 trimestres (añadida el 2026-12-29) |
 | P15 | §3 | El índice de los trimestres excluidos se calcula sin las filas en ayuda activa, como el resto de la serie (añadida el 2026-12-29) |
+| P16 | §4.3 | La regresión en diferencias va **sin constante** (añadida el 2026-12-29, con el índice ya calculado y antes de estimar ninguna regresión) |
+| P17 | §8.2 | Además se publican `residuals.csv`, `anchor.csv` y `verdict.csv`, y `coefficients.csv` ordena por segmento y término para leer las especificaciones juntas (añadida como la P16; no cambia ningún cálculo) |
