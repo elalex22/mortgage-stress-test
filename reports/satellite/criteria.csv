@@ -1,0 +1,17 @@
+step,specification,segment,criterion,check,value,limit,passed
+1,main,current,C1,sign_unemp_level,0.002631,0.0,true
+1,main,current,C1,sign_unemp_change,0.136459,0.0,true
+1,main,current,C1,best_interval_low,-0.067026,0.0,false
+1,main,current,C2,price_interval_low,-8.552705,0.0,true
+1,main,current,U1,blocks,0.473021,0.437889,false
+1,main,current,U1,crisis_direction,-0.570631,-0.378463,false
+1,main,current,U2,crisis_rise,0.948652,0.90473,true
+1,main,current,U3,adverse_minus_baseline,-0.356959,0.0,false
+1,main,delinquent,C1,sign_unemp_level,0.054285,0.0,true
+1,main,delinquent,C1,sign_unemp_change,0.148598,0.0,true
+1,main,delinquent,C1,best_interval_low,0.048045,0.0,true
+1,main,delinquent,C2,price_interval_low,-3.054972,0.0,true
+1,main,delinquent,U1,blocks,0.131547,0.195252,true
+1,main,delinquent,U1,crisis_direction,0.391689,-0.283342,true
+1,main,delinquent,U2,crisis_rise,0.992295,0.75275,true
+1,main,delinquent,U3,adverse_minus_baseline,-0.063538,0.0,false

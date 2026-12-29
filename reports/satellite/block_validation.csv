@@ -1,0 +1,9 @@
+step,specification,segment,block_start,block_end,crisis,train_quarters,test_quarters,model_error,reference_error
+1,main,current,2002-03-01,2006-12-01,false,63,20,0.546098,0.599556
+1,main,current,2007-03-01,2011-12-01,true,60,20,0.784002,0.526656
+1,main,current,2012-03-01,2019-03-01,false,54,29,0.141629,0.250216
+1,main,current,2021-06-01,2025-06-01,false,69,17,0.731335,0.463895
+1,main,delinquent,2002-03-01,2006-12-01,false,63,20,0.130749,0.196362
+1,main,delinquent,2007-03-01,2011-12-01,true,60,20,0.132828,0.507389
+1,main,delinquent,2012-03-01,2019-03-01,false,54,29,0.107331,0.140991
+1,main,delinquent,2021-06-01,2025-06-01,false,69,17,0.15656,0.248403
