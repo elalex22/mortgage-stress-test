@@ -443,3 +443,12 @@ de estimar, para que ninguno se elija viendo el resultado. Las reglas están en 
   macro tranquila, y eso puede mover el coeficiente del paro y el anclaje. Para poder leerlo se publican los residuos de todos
   los trimestres, el `r0` de cada especificación y las tres especificaciones de cosecha juntas. No cambia ningún cálculo ni
   ningún criterio.
+
+**Fijadas al escribir los escenarios (2026-12-29), antes de estimar ninguna regresión**
+
+- **P18, de dónde parten las diferencias (decidida por el usuario):** la P7 las proyecta desde el índice observado en 2025-06,
+  cuya ventana llega a 2026T1. El cambio de la macro se mide desde lo que de verdad se publicó, que es lo mismo que se usó al
+  estimar y en el residuo de anclaje. **Descartado:** el valor de la senda (cada escenario partiría de un 2026T1 distinto).
+  Solo afecta a esa sensibilidad.
+- **P19, formato:** la columna `used` evita que la Fase 4 tenga que deducir qué filas aplicar a partir del veredicto. No cambia
+  ningún cálculo.

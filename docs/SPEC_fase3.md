@@ -482,3 +482,5 @@ en la [0003](decisions/0003-modelo-satelite.md), "Precisiones antes de implement
 | P15 | §3 | El índice de los trimestres excluidos se calcula sin las filas en ayuda activa, como el resto de la serie (añadida el 2026-12-29) |
 | P16 | §4.3 | La regresión en diferencias va **sin constante** (añadida el 2026-12-29, con el índice ya calculado y antes de estimar ninguna regresión) |
 | P17 | §8.2 | Además se publican `residuals.csv`, `anchor.csv` y `verdict.csv`, y `coefficients.csv` ordena por segmento y término para leer las especificaciones juntas (añadida como la P16; no cambia ningún cálculo) |
+| P18 | §4.3, §7.3 | Las diferencias parten del valor **publicado** de las variables en 2025-06, no del de la senda (añadida como la P16) |
+| P19 | §8.2 | `scenario_index.csv` marca con `used = true` las filas que aplica la Fase 4. El adverso con ayudas no tiene filas propias (su índice es el del adverso): `overlay.csv` lleva el overlay, la proporción y los trimestres (añadida el 2026-12-29, antes de estimar; solo formato) |

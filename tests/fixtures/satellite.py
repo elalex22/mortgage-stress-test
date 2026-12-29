@@ -408,3 +408,89 @@ def write_world(
     write_index(reports, "main", linear_index(beta))
     write_index(reports, "strict", linear_index(beta, seed=2))
     return external, reports
+
+
+# --- La moratoria: PD por fila, ayuda y el overlay.csv de la Fase 2 ------------------------------------------------
+
+# (segmento, en ayuda) -> (filas, PD media, O/E). Los signos del overlay, como en la Fase 2: + al corriente, − en mora.
+MORATORIUM_GROUPS = {
+    ("current", False): (4000, 0.01, 0.4),
+    ("current", True): (500, 0.02, 1.8),
+    ("delinquent", False): (600, 0.30, 0.45),
+    ("delinquent", True): (1500, 0.55, 0.15),
+}
+
+
+def write_moratorium(processed_dir: Path, pd_report_dir: Path, seed: int = 3) -> None:
+    """`pd_scores`, la tabla de variables y el `overlay.csv` de la Fase 2, coherentes entre sí."""
+    rng = np.random.default_rng(seed)
+    scores, features, summary = [], [], []
+    number = 0
+    for (segment, aided), (rows, mean_pd, oe) in MORATORIUM_GROUPS.items():
+        pds = np.clip(mean_pd * rng.lognormal(0, 0.4, rows), 1e-4, 0.95)
+        defaults = round(oe * pds.sum())
+        y = np.zeros(rows, dtype=np.int8)
+        y[rng.choice(rows, defaults, replace=False)] = 1
+        for i in range(rows):
+            day = date(2020, 3 * (i % 4) + 3, 1)
+            scores.append(
+                (f"L{number:06d}", day, segment, "oot_moratorium", float(pds[i]))
+            )
+            # Sin ayuda, unas filas la tienen a falso y otras sin informar.
+            features.append(
+                (
+                    f"L{number:06d}",
+                    day,
+                    int(y[i]),
+                    True if aided else (False if i % 2 else None),
+                )
+            )
+            number += 1
+        summary.append(
+            (
+                segment,
+                str(aided).lower(),
+                rows,
+                rows,
+                defaults,
+                round(float(pds.sum()), 6),
+            )
+        )
+    # Una fila de otro periodo que el overlay no debe ver.
+    scores.append(("L999999", date(2023, 3, 1), "current", "oot_normal", 0.5))
+    features.append(("L999999", date(2023, 3, 1), 1, True))
+    for name, records, schema in (
+        (
+            "pd_scores",
+            scores,
+            {
+                "loan_id": pl.String,
+                "snapshot_date": pl.Date,
+                "segment": pl.String,
+                "period": pl.String,
+                "pd_scorecard": pl.Float64,
+            },
+        ),
+        (
+            "features",
+            features,
+            {
+                "loan_id": pl.String,
+                "snapshot_date": pl.Date,
+                "default_12m": pl.Int8,
+                "in_forbearance": pl.Boolean,
+            },
+        ),
+    ):
+        path = processed_dir / name / "variant=main" / "data.parquet"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        pl.DataFrame(records, schema=schema, orient="row").write_parquet(path)
+    lines = ["segment,in_forbearance,rows,loans,defaults,expected,default_rate,oe"]
+    for segment, aided, rows, loans, defaults, expected in summary:
+        lines.append(
+            f"{segment},{aided},{rows},{loans},{defaults},{expected},{defaults / rows:.6f},{defaults / expected:.6f}"
+        )
+    pd_report_dir.mkdir(parents=True, exist_ok=True)
+    (pd_report_dir / "overlay.csv").write_text(
+        "\n".join(lines) + "\n", encoding="utf-8"
+    )
