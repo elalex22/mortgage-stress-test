@@ -423,3 +423,13 @@ de estimar, para que ninguno se elija viendo el resultado. Las reglas están en 
   se rellena con el escenario base (mezclaría una proyección con datos observados) ni con otra fuente (la spec pide la
   historia de la Fed). El principal no cambia: sale de FRED, que ya publica 2026. Al comparar esas tres sensibilidades con
   el principal hay que recordar que tienen un trimestre menos.
+
+**Decidida por el usuario al escribir la etapa 1 (2026-12-29), antes de estimar**
+
+- **P15, los trimestres excluidos, sin las filas en ayuda:** el motivo de sacar esas filas (decisión 85, no contar el overlay
+  dos veces) solo afecta a la estimación, y la spec no decía qué filas usar al calcular después el índice de la COVID. Se usan
+  las mismas que en el resto de la serie, para que sea la misma población y se pueda comparar. Lo que la ayuda hace a quien
+  la tiene ya lo mide el overlay. **Descartado:** todas las filas (la diferencia con lo predicho recogería todo el efecto de
+  las ayudas, pero esos 8 trimestres no serían comparables, sobre todo en mora); publicar las dos versiones.
+  **Al leer esos trimestres:** la diferencia con lo predicho no es todo el efecto de las ayudas, y quienes no la pidieron son
+  un grupo seleccionado.

@@ -10,12 +10,16 @@ esperan. Ningún test descarga nada: `FakeServer` sustituye a `urlopen`.
 
 import io
 import json
+import math
 import urllib.error
+from bisect import bisect_left
 from collections.abc import Callable, Iterable, Mapping
 from datetime import date
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import numpy as np
+import polars as pl
 from fixtures.pd_external import quarters, write_state_csv
 
 FED_HEADER = (
@@ -196,3 +200,100 @@ class FakeServer:
             if filename == known:
                 return io.BytesIO(self.fed.get(key, fed_payload(key)).encode("ascii"))
         raise AssertionError(f"URL inesperada: {url}")
+
+
+# --- Celdas para la etapa 1 ----------------------------------------------------------------------------------------
+
+SEGMENTS = ("current", "delinquent")
+INDEX_QUARTERS = [
+    date(y, m, 1)
+    for y in range(2002, 2026)
+    for m in (3, 6, 9, 12)
+    if date(y, m, 1) <= date(2025, 6, 1)
+]
+COHORT_UPPER_YEARS = (2002, 2004, 2008, 2012, 2019)
+# Efectos verdaderos: uno por grupo de edad (0..6, 7-9, 10+) y uno por grupo de cosecha.
+TRUE_AGE = (-0.9, -0.3, 0.0, 0.2, 0.3, 0.35, 0.3, 0.1, -0.2)
+TRUE_COHORT = (-0.2, 0.1, 0.5, -0.3, -0.4, -0.1)
+BANDS = (-20, -16, -12)  # PD de 0,8 %, 2 % y 5 %
+
+
+def age_group(age_year: int) -> int:
+    return age_year if age_year <= 6 else (7 if age_year <= 9 else 8)
+
+
+def true_index(segment: str, day: date) -> float:
+    """Un índice con crisis en 2009 y algo de oscilación; en mora, con menos amplitud."""
+    year = day.year + (day.month - 3) / 12
+    shape = 0.9 * math.exp(-(((year - 2009.5) / 1.5) ** 2)) + 0.15 * math.sin(year) - 0.2  # fmt: skip
+    return shape if segment == "current" else 0.6 * shape + 0.1
+
+
+def cell_pd(band: int) -> float:
+    return 1 / (1 + math.exp(-(0.25 * band + 0.125)))
+
+
+def make_cells(
+    *, rows: int = 4000, seed: int | None = None, aided: bool = False
+) -> pl.DataFrame:
+    """Celdas con el formato de `oe_cells`, generadas con índice, edad y cosecha conocidos.
+
+    Sin `seed`, los defaults son los esperados exactos (sin ruido); con `seed`, un sorteo binomial. Con `aided`, además,
+    filas en ayuda activa de 2019-06 a 2021-12 con muchos más defaults, que la etapa 1 no debe ver.
+    """
+    rng = np.random.default_rng(seed)
+    out = []
+    for segment in SEGMENTS:
+        for day in INDEX_QUARTERS:
+            for age_year in range(11):
+                # La cosecha es el año del snapshot menos la edad, o uno menos según el mes: como en los datos.
+                for vintage in (day.year - age_year, day.year - age_year - 1):
+                    if vintage < 1999:
+                        continue
+                    shift = (
+                        true_index(segment, day)
+                        + TRUE_AGE[age_group(age_year)]
+                        + TRUE_COHORT[bisect_left(COHORT_UPPER_YEARS, vintage)]
+                    )
+                    for band in BANDS:
+                        pd = cell_pd(band)
+                        p = 1 / (1 + (1 - pd) / pd * math.exp(-shift))
+                        cell = {
+                            "snapshot_date": day,
+                            "segment": segment,
+                            "age_year": age_year,
+                            "vintage": vintage,
+                            "pd_band": band,
+                            "in_forbearance": None if day.year < 2014 else False,
+                            "no_hpi": False,
+                            "rows": rows,
+                            "defaults": rows * p if seed is None else float(rng.binomial(rows, p)),
+                            "expected": rows * pd,
+                        }  # fmt: skip
+                        out.append(cell)
+                        if aided and date(2019, 6, 1) <= day <= date(2021, 12, 1):
+                            out.append({**cell, "in_forbearance": True, "defaults": rows * min(1.0, 8 * p)})  # fmt: skip
+    return pl.DataFrame(
+        out,
+        schema={
+            "snapshot_date": pl.Date,
+            "segment": pl.String,
+            "age_year": pl.Int32,
+            "vintage": pl.Int16,
+            "pd_band": pl.Int32,
+            "in_forbearance": pl.Boolean,
+            "no_hpi": pl.Boolean,
+            "rows": pl.Int64,
+            "defaults": pl.Float64,
+            "expected": pl.Float64,
+        },
+    )
+
+
+def write_cells(
+    processed_dir: Path, cells: pl.DataFrame, variant: str = "main"
+) -> Path:
+    path = processed_dir / "oe_cells" / f"variant={variant}" / "data.parquet"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    cells.write_parquet(path)
+    return path

@@ -853,6 +853,7 @@ dependencies = [
     { name = "polars" },
     { name = "pyyaml" },
     { name = "scikit-learn" },
+    { name = "scipy" },
     { name = "shap" },
     { name = "statsmodels" },
 ]
@@ -874,6 +875,7 @@ requires-dist = [
     { name = "polars", specifier = ">=2.2.0" },
     { name = "pyyaml", specifier = ">=6.0.5" },
     { name = "scikit-learn", specifier = ">=1.10" },
+    { name = "scipy", specifier = ">=1.18.1" },
     { name = "shap", specifier = ">=0.54.1" },
     { name = "statsmodels", specifier = ">=0.15.0" },
 ]
