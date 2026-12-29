@@ -1,12 +1,13 @@
-"""Etapa 2 del satélite: el índice del ciclo sobre la macro (docs/SPEC_fase3.md §4 y §6).
+"""Etapa 2 del satélite: el índice del ciclo sobre la macro (docs/SPEC_fase3.md §4 a §6 y §8).
 
     uv run python -m mortgage_stress_test.satellite.fit
 
 Por segmento, `z = β0 + β1·nivel del paro + β2·cambio del paro + β3·crecimiento del precio + ε` sobre los 86 trimestres. El
 principal no se elige: es ese. Las sensibilidades se publican todas y ninguna puede sustituirlo. Después se aplican los
-criterios y, si fallan, el repliegue escrito de antemano.
+criterios y, si fallan, el repliegue escrito de antemano. Al final, el contraste por estado y el informe.
 
-Lee `index_by_quarter_{main,strict}.csv` (de `satellite.index`) y las series de `data/external/`: ni préstamos ni recuentos.
+Lee `index_by_quarter_{main,strict}.csv` y `age_cohort_effects_main.csv` (de `satellite.index`), las series de
+`data/external/` y las celdas estatales de `pd.score`: ni préstamos ni recuentos en las salidas.
 """
 
 import argparse
@@ -24,7 +25,7 @@ from mortgage_stress_test.data.config import ConfigError
 from mortgage_stress_test.data.quality_report import write_table
 from mortgage_stress_test.data.target import VARIANTS
 from mortgage_stress_test.pd.config import SEGMENTS
-from mortgage_stress_test.pd.train import write_files
+from mortgage_stress_test.pd.train import text_writer, write_files
 from mortgage_stress_test.satellite.config import (
     MAIN_VARIABLES,
     Phase3Config,
@@ -59,6 +60,13 @@ from mortgage_stress_test.satellite.macro import (
     quarter_of,
     scenario_series,
 )
+from mortgage_stress_test.satellite.report import ReportData, index_fit_figure, render
+from mortgage_stress_test.satellite.state import (
+    MissingStateInputError,
+    StateDataError,
+    load_state_inputs,
+    state_contrast,
+)
 
 SCENARIOS = ("baseline", "severely_adverse")
 # El orden de las filas de coefficients.csv: cada término, con sus especificaciones seguidas.
@@ -75,6 +83,10 @@ BLOCK_HEADER = (
 RESIDUAL_HEADER = ("specification", "segment", "snapshot_date", "z", "fitted", "residual", "excluded", "in_sample")  # fmt: skip
 ANCHOR_HEADER = ("specification", "segment", "r0", "quarters")
 VERDICT_HEADER = ("segment", "specification", "step", "status")
+STATE_HEADER = (
+    "segment", "term", "version", "coefficient", "std_error", "low", "high", "national", "national_low",
+    "national_high",
+)  # fmt: skip
 
 
 class MissingIndexError(FileNotFoundError):
@@ -414,8 +426,37 @@ def anchor_rows(config: Phase3Config, fits: list[Fit]) -> list[dict]:
     return rows
 
 
+def price_correlation(config: Phase3Config, macro: MacroData, fits: list[Fit]) -> float:
+    """Entre el crecimiento del precio de FHFA y el del Z.1 de la Fed, en los trimestres que estiman el principal (§9)."""
+    window = config.satellite.window
+    fhfa = macro_variables(macro.observed.select("qidx", "hpi"), window)
+    fed = macro_variables(macro.history.select("qidx", "hpi"), window)
+    sample = fits[0].design.quarters[fits[0].design.in_sample]
+    both = fhfa.join(fed, on="qidx", suffix="_fed").filter(pl.col("qidx").is_in(sample.tolist())).drop_nulls().sort("qidx")  # fmt: skip
+    return float(np.corrcoef(both["hpi_growth"].to_numpy(), both["hpi_growth_fed"].to_numpy())[0, 1])  # fmt: skip
+
+
+def next_to_national(state: list[dict], fits: list[Fit]) -> list[dict]:
+    """Cada coeficiente estatal, con el nacional del principal al lado (§5)."""
+    national = {f.segment: f.estimate for f in fits if f.specification.name == "main"}
+    rows = []
+    for row in state:
+        found = national[row["segment"]]
+        position = found.terms.index(row["term"])
+        interval = found.decision(position)[0]
+        rows.append(
+            row | {"national": float(found.coefficients[position]), "national_low": interval.low,
+                   "national_high": interval.high}
+        )  # fmt: skip
+    return rows
+
+
 def publish(
-    config: Phase3Config, results: Results, report_dir: Path
+    config: Phase3Config,
+    macro: MacroData,
+    results: Results,
+    state: list[dict],
+    report_dir: Path,
 ) -> tuple[Path, ...]:
     """Escribe todas las salidas o ninguna."""
     criteria = [
@@ -439,19 +480,33 @@ def publish(
          "status": "rechazado" if used == "fallback" else "aceptado"}
         for segment, (used, step) in results.verdicts.items()
     ]  # fmt: skip
-    coefficients = coefficient_frame(config, results.fits)
+    data = ReportData(
+        coefficients=coefficient_frame(config, results.fits),
+        criteria=criteria,
+        blocks=block_rows,
+        residuals=residual_rows(results.fits),
+        anchors=anchor_rows(config, results.fits),
+        verdict=verdict,
+        state=next_to_national(state, results.fits),
+        price_correlation=price_correlation(config, macro, results.fits),
+    )
     tables = {
-        "coefficients.csv": (coefficients, tuple(coefficients.columns)),
+        "coefficients.csv": (data.coefficients, tuple(data.coefficients.columns)),
         "criteria.csv": (criteria, CRITERIA_HEADER),
         "block_validation.csv": (block_rows, BLOCK_HEADER),
-        "residuals.csv": (residual_rows(results.fits), RESIDUAL_HEADER),
-        "anchor.csv": (anchor_rows(config, results.fits), ANCHOR_HEADER),
+        "residuals.csv": (data.residuals, RESIDUAL_HEADER),
+        "anchor.csv": (data.anchors, ANCHOR_HEADER),
         "verdict.csv": (verdict, VERDICT_HEADER),
+        "state_contrast.csv": (data.state, STATE_HEADER),
     }
     files = {}
     for name, (content, header) in tables.items():
         frame = content if isinstance(content, pl.DataFrame) else pl.DataFrame(content, infer_schema_length=None)  # fmt: skip
         files[report_dir / name] = partial(write_table, _table(frame, header))
+    files[report_dir / "satellite_report.md"] = text_writer(render(data))
+    files[report_dir / "index_fit.png"] = partial(
+        index_fit_figure, config, data.residuals, verdict
+    )
     write_files(files)
     return tuple(files)
 
@@ -476,10 +531,11 @@ def _summary(results: Results, files: tuple[Path, ...]) -> None:
 def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="python -m mortgage_stress_test.satellite.fit",
-        description="Etapa 2 del satélite: regresión, inferencia, sensibilidades y criterios (SPEC_fase3 §4 y §6).",
+        description="Etapa 2 del satélite: regresión, criterios, contraste por estado e informe (SPEC_fase3 §4-§6).",
     )
     parser.add_argument("--config", type=Path, default=Path("configs/phase3.yaml"))
     parser.add_argument("--external-dir", type=Path, default=Path("data/external"))
+    parser.add_argument("--processed-dir", type=Path, default=Path("data/processed"))
     parser.add_argument("--report-dir", type=Path, default=Path("reports/satellite"))
     return parser.parse_args(argv)
 
@@ -491,12 +547,22 @@ def main(argv: Sequence[str] | None = None) -> int:
         config = load_phase3_config(args.config)
         indexes = {v: read_index(args.report_dir, v, config) for v in VARIANTS}
         macro = load_macro(config, args.external_dir)
+        states = load_state_inputs(
+            config, args.processed_dir, args.external_dir, args.report_dir
+        )
         results = fit_all(config, macro, indexes)
-        files = publish(config, results, args.report_dir)
-    except (ConfigError, MissingIndexError, MissingSeriesError) as error:
+        files = publish(
+            config, macro, results, state_contrast(config, states), args.report_dir
+        )
+    except (
+        ConfigError,
+        MissingIndexError,
+        MissingSeriesError,
+        MissingStateInputError,
+    ) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 2
-    except (IndexDataError, MacroDataError, FitError) as error:
+    except (IndexDataError, MacroDataError, StateDataError, FitError) as error:
         print(f"Error en los datos: {error}", file=sys.stderr)
         return 1
     except OSError as error:

@@ -190,7 +190,17 @@ def build_world(directory: Path, beta) -> Path:
     """Índice, series, resultados de `satellite.fit` y la moratoria."""
     external, reports = fx.write_world(directory, beta)
     assert (
-        fit.main(["--external-dir", str(external), "--report-dir", str(reports)]) == 0
+        fit.main(
+            [
+                "--external-dir",
+                str(external),
+                "--report-dir",
+                str(reports),
+                "--processed-dir",
+                str(directory / "processed"),
+            ]
+        )
+        == 0
     )
     fx.write_moratorium(directory / "processed", directory / "pd_model")
     return directory

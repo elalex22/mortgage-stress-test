@@ -121,3 +121,23 @@ def fit_binomial(
     raise FitError(
         "el ajuste no converge: algún efecto tiende a infinito (un nivel sin ningún default, por ejemplo)"
     )
+
+
+def clustered_covariance(
+    design: sparse.csr_array,
+    residuals: np.ndarray,
+    groups: np.ndarray,
+    bread: np.ndarray,
+) -> np.ndarray:
+    """Varianzas agrupadas (el «sándwich»), con la corrección `G/(G−1)`.
+
+    Las celdas de un mismo grupo (un estado) pueden equivocarse juntas trimestre tras trimestre. `residuals` es
+    `defaults − filas·p` y `bread`, la covarianza del modelo.
+    """
+    _, codes = np.unique(groups, return_inverse=True)
+    count = int(codes.max()) + 1
+    members = sparse.csr_array(
+        (np.ones(len(codes)), (np.arange(len(codes)), codes)), shape=(len(codes), count)
+    )
+    scores = (members.T @ (sparse.diags_array(residuals) @ design)).toarray()
+    return count / (count - 1) * bread @ (scores.T @ scores) @ bread

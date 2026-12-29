@@ -207,7 +207,20 @@ def test_u07_a_rejection_is_published_with_the_same_detail(tmp_path, capsys):
     external, reports = fx.write_world(
         tmp_path, (1.5, -0.2, -0.1, -0.5)
     )  # el paro, al revés
-    assert main(["--external-dir", str(external), "--report-dir", str(reports)]) == 0
+    processed = str(tmp_path / "processed")
+    assert (
+        main(
+            [
+                "--external-dir",
+                str(external),
+                "--report-dir",
+                str(reports),
+                "--processed-dir",
+                processed,
+            ]
+        )
+        == 0
+    )
     with (reports / "verdict.csv").open(encoding="utf-8", newline="") as f:
         verdict = {
             r["segment"]: (r["specification"], r["status"]) for r in csv.DictReader(f)

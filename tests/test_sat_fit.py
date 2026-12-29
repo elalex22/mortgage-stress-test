@@ -37,7 +37,10 @@ REPO = Path(__file__).parents[1]
 CONFIG = load_phase3_config(REPO / "configs" / "phase3.yaml")
 # β0, nivel del paro, cambio del paro, precio.
 ACCEPTED = (-1.2, 0.2, 0.1, -0.5)
-FILES = ("anchor.csv", "block_validation.csv", "coefficients.csv", "criteria.csv", "residuals.csv", "verdict.csv")  # fmt: skip
+FILES = (
+    "anchor.csv", "block_validation.csv", "coefficients.csv", "criteria.csv", "residuals.csv", "verdict.csv",
+    "state_contrast.csv", "satellite_report.md", "index_fit.png",
+)  # fmt: skip
 
 
 def read(path: Path) -> list[dict]:
@@ -259,7 +262,17 @@ def test_t07_no_double_counting_of_house_prices():
 
 
 def run(external: Path, reports: Path) -> int:
-    return main(["--external-dir", str(external), "--report-dir", str(reports)])
+    processed = reports.parent / "processed"
+    return main(
+        [
+            "--external-dir",
+            str(external),
+            "--report-dir",
+            str(reports),
+            "--processed-dir",
+            str(processed),
+        ]
+    )
 
 
 @pytest.mark.slow

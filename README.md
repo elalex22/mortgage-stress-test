@@ -12,7 +12,7 @@
 > below the required minimum (52.4 % against 60 %), and the score distribution of loans in arrears shifts too much
 > (PSI 0.36 against 0.25). A LightGBM challenger shows why: the scorecard left out past-delinquency information that
 > was in the data. The scorecard is kept as champion with its limits documented, and its successor is pre-registered.
-> Next: a macro satellite model, Monte Carlo losses (Vasicek) and a final report. Only code, synthetic fixtures and
+> In progress: a macro satellite model. Next: Monte Carlo losses (Vasicek) and a final report. Only code, synthetic fixtures and
 > small-cell-suppressed aggregates are published, never loan-level data. The documentation is in Spanish.
 
 ## En resumen
@@ -79,7 +79,7 @@ equipos de riesgo de crédito de los bancos y las consultoras que los revisan:
 |---|---|---|
 | 1 | Carga de los datos, controles de calidad y tabla de modelización con la variable objetivo `default_12m` | **Terminada** |
 | 2 | Modelo de probabilidad de impago a 12 meses, con LTV actualizado con un índice de precios de la vivienda (FHFA), validación fuera de tiempo y modelo retador | **Terminada**, con el modelo **rechazado** en su validación |
-| 3 | Modelo satélite: cómo se desvían los impagos de lo previsto por el modelo según el paro, los tipos de interés y el precio de la vivienda | Siguiente |
+| 3 | Modelo satélite: cómo se desvían los impagos de lo previsto por el modelo según el paro, los tipos de interés y el precio de la vivienda | **En curso:** código terminado, pendiente de ejecutar la regresión y de leer los resultados |
 | 4 | Escenarios base y adverso, y simulación de pérdidas (Monte Carlo con el modelo de Vasicek): pérdida esperada, VaR al 99,9 % y *expected shortfall* | |
 | 5 | Informe final | |
 
@@ -350,7 +350,18 @@ Python 3.12 y las versiones exactas de las librerías que fija `uv.lock`; no hac
 
     Para probar cambios, `--mode dev` usa menos hipotecas en los tres primeros. Sus resultados no se publican, y
     `pd.score` solo admite el modelo definitivo.
-11. **Pruebas automáticas** (*tests*). No necesitan los datos reales: usan datos inventados (*fixtures*).
+11. **Modelo satélite (Fase 3),** en este orden (`reports/satellite/`). Las reglas de aceptación se fijaron antes de
+    estimar: si el modelo macro no las cumple, `satellite.fit` lo publica, usa el repliegue previsto y termina bien.
+    ```bash
+    uv run python -m mortgage_stress_test.satellite.external              # paro, precios y escenarios de la Fed
+    uv run python -m mortgage_stress_test.satellite.index --variant main   # índice del ciclo (etapa 1)
+    uv run python -m mortgage_stress_test.satellite.index --variant strict
+    uv run python -m mortgage_stress_test.satellite.fit                    # regresión, criterios, estados e informe
+    uv run python -m mortgage_stress_test.satellite.scenarios              # índice por escenario y overlay
+    ```
+    `satellite.external` usa la misma clave de FRED que el paso 8. Todo se ejecuta en unos minutos (estimación): el paso
+    que más memoria pide es `satellite.fit`, hasta unos 2 GB, por el contraste por estado.
+12. **Pruebas automáticas** (*tests*). No necesitan los datos reales: usan datos inventados (*fixtures*).
     ```bash
     uv run pytest -q                  # todas las pruebas
     uv run pytest -q -m "not slow"    # solo las rápidas
@@ -360,7 +371,8 @@ Python 3.12 y las versiones exactas de las librerías que fija `uv.lock`; no hac
 Los parámetros (último mes con datos, cosechas, cuotas atrasadas que cuentan como impago, códigos de cierre con
 pérdidas, frecuencia de las fechas de observación, umbrales de calidad) están en
 [configs/phase1.yaml](configs/phase1.yaml), y los del modelo (muestras, periodos, forma esperada de cada variable,
-umbrales del veredicto), en [configs/phase2.yaml](configs/phase2.yaml). Se comprueban al arrancar.
+umbrales del veredicto), en [configs/phase2.yaml](configs/phase2.yaml). Los del satélite (ventanas, variables,
+criterios y escenarios), en [configs/phase3.yaml](configs/phase3.yaml). Se comprueban al arrancar.
 
 ## Datos y licencia
 
@@ -370,7 +382,7 @@ umbrales del veredicto), en [configs/phase2.yaml](configs/phase2.yaml). Se compr
   dato de préstamos: `data/` está en `.gitignore`, las pruebas usan datos inventados (`tests/fixtures/`) y en
   `reports/` solo hay agregados. Los modelos completos tampoco se publican, porque pueden describir a pocos préstamos.
 - **Datos externos:** índice de precios de la vivienda de la FHFA y tipos hipotecarios de Freddie Mac (PMMS), a través
-  de FRED. Se descargan con el paso 8 y tampoco se incluyen.
+  de FRED (paso 8); paro nacional y por estado (FRED) y escenarios de la Reserva Federal (paso 11). Tampoco se incluyen.
 - **Supresión de celdas pequeñas:** cualquier recuento de 1 a 9 préstamos se publica como `<10`, y se ocultan
   también (`*`) las celdas que permitirían deducirlo por diferencia. Las figuras siguen la misma regla: un valor
   oculto no se dibuja. Ningún fichero ni mensaje en pantalla contiene un identificador de préstamo (`loan_id`), y las
@@ -444,10 +456,11 @@ alternativas descartadas, en los registros de decisiones de la
 
 ## Próximas fases
 
-- **Fase 3, modelo satélite:** explicar el O/E de cada trimestre con el paro, los tipos de interés y el precio de la
-  vivienda, controlando la edad y la cosecha de las hipotecas, y tratar aparte las ayudas de la COVID. Se repetirá
+- **Fase 3, modelo satélite (en curso):** explicar el O/E de cada trimestre con el paro, los tipos de interés y el precio
+  de la vivienda, controlando la edad y la cosecha de las hipotecas, y tratar aparte las ayudas de la COVID. Se repetirá
   empezando en marzo de 2013 (`sensitivity_from`) para medir cuánto pesa la cartera joven de 2002 a 2012. Punto de
-  partida: [contexto_fase3.md](docs/contexto_fase3.md).
+  partida: [contexto_fase3.md](docs/contexto_fase3.md). Reglas en [SPEC_fase3.md](docs/SPEC_fase3.md) y su porqué en la
+  [decisión 0003](docs/decisions/0003-modelo-satelite.md).
 - **Fase 4, pérdidas:** pérdida en caso de impago (LGD) y exposición en el momento del impago (EAD) a partir de los
   campos de pérdidas; correlación implícita frente al 15 % que fija Basilea, y simulación Monte Carlo con el modelo
   de Vasicek en los escenarios de la Reserva Federal.
@@ -456,15 +469,16 @@ alternativas descartadas, en los registros de decisiones de la
 ## Estructura
 
 ```
-configs/                       parámetros de cada fase (phase1.yaml, phase2.yaml), comprobados al arrancar
-docs/SPEC.md, SPEC_fase2.md    qué hace cada fase y cómo se comprueba
+configs/                       parámetros de cada fase (phase1.yaml a phase3.yaml), comprobados al arrancar
+docs/SPEC*.md                  qué hace cada fase y cómo se comprueba
 docs/decisions/                por qué se decidió así (registro de decisiones)
 docs/validacion_pd.md          cómo leer las medidas de la validación
 docs/scorecard_v2_prerregistro.md   qué probará la siguiente versión del modelo y con qué examen
 docs/contexto_fase3.md         lo que la Fase 2 deja para el modelo satélite
 src/mortgage_stress_test/data/ Fase 1: carga, calidad, variable objetivo y análisis exploratorio
 src/mortgage_stress_test/pd/   Fase 2: datos externos, variables, scorecards, retador, validación y puntuación
+src/mortgage_stress_test/satellite/   Fase 3: series macro, índice del ciclo, regresión, escenarios e informe
 scripts/                       consultas puntuales: solo muestran agregados
 tests/                         pruebas de las reglas, con datos inventados
-reports/                       solo agregados: quality/, target/, eda/, pd_model/
+reports/                       solo agregados: quality/, target/, eda/, pd_model/, satellite/
 ```

@@ -452,3 +452,13 @@ de estimar, para que ninguno se elija viendo el resultado. Las reglas están en 
   Solo afecta a esa sensibilidad.
 - **P19, formato:** la columna `used` evita que la Fase 4 tenga que deducir qué filas aplicar a partir del veredicto. No cambia
   ningún cálculo.
+
+**Fijadas al escribir el contraste y el informe (2026-12-29), antes de estimar ninguna regresión**
+
+- **P20, qué filas usa el contraste:** la spec fijaba el modelo, no la muestra. Se usa la misma que en la regresión nacional
+  (sin la COVID y sin las filas en ayuda), porque la pregunta es si el mismo coeficiente sale mirando diferencias entre
+  estados. Usa las tres variables del principal aunque el veredicto quite el precio, como las demás sensibilidades.
+  **Descartado:** todos los trimestres (mezclaría las ayudas, que la regresión nacional no ve); repetirlo también con
+  `strict`.
+- **El informe no interpreta:** `satellite_report.md` lo genera el código y es idéntico en cada ejecución, así que explica
+  cómo leer cada tabla pero no saca conclusiones. La lectura de los resultados se escribe aquí, después de verlos.

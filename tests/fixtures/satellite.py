@@ -402,11 +402,12 @@ def write_index(
 def write_world(
     directory: Path, beta: tuple[float, float, float, float]
 ) -> tuple[Path, Path]:
-    """Carpetas `external/` y `reports/` con las que puede correr `satellite.fit`."""
+    """Carpetas `external/`, `reports/` y `processed/` con las que puede correr `satellite.fit`."""
     external = write_crisis_external(directory / "external")
     reports = directory / "reports"
     write_index(reports, "main", linear_index(beta))
     write_index(reports, "strict", linear_index(beta, seed=2))
+    write_state_inputs(external, directory / "processed", reports)
     return external, reports
 
 
@@ -492,5 +493,210 @@ def write_moratorium(processed_dir: Path, pd_report_dir: Path, seed: int = 3) ->
         )
     pd_report_dir.mkdir(parents=True, exist_ok=True)
     (pd_report_dir / "overlay.csv").write_text(
+        "\n".join(lines) + "\n", encoding="utf-8"
+    )
+
+
+# --- Contraste por estado ------------------------------------------------------------------------------------------
+
+STATES = [
+    "AK",
+    "AL",
+    "AR",
+    "AZ",
+    "CA",
+    "CO",
+    "CT",
+    "DC",
+    "DE",
+    "FL",
+    "GA",
+    "HI",
+    "IA",
+    "ID",
+    "IL",
+    "IN",
+    "KS",
+    "KY",
+    "LA",
+    "MA",
+    "MD",
+    "ME",
+    "MI",
+    "MN",
+    "MO",
+    "MS",
+    "MT",
+    "NC",
+    "ND",
+    "NE",
+    "NH",
+    "NJ",
+    "NM",
+    "NV",
+    "NY",
+    "OH",
+    "OK",
+    "OR",
+    "PA",
+    "RI",
+    "SC",
+    "SD",
+    "TN",
+    "TX",
+    "UT",
+    "VA",
+    "VT",
+    "WA",
+    "WI",
+    "WV",
+    "WY",
+]
+STATE_BETA = (0.15, 0.1, -1.0)  # nivel del paro, cambio del paro, precio
+AGE_LABELS = ("0", "1", "2", "3", "4", "5", "6", "7-9", "10+")
+COHORT_LABELS = ("<=2002", "2003-04", "2005-08", "2009-12", "2013-19", "2020+")
+
+
+def state_unemployment(number: int, year: int, month: int) -> float:
+    t = year + (month - 1) / 12
+    return round(
+        crisis_unemployment(year, month)
+        + 0.8 * math.sin(1.1 * t + number)
+        + 0.3 * (number % 5),
+        4,
+    )
+
+
+def state_hpi(number: int, year: int, quarter: int) -> float:
+    t = year + (quarter - 1) / 4
+    return round(
+        crisis_hpi(year, quarter) + 25 * math.sin(0.9 * t + number), 2
+    )  # como en el CSV
+
+
+def state_variables(number: int, day: date) -> tuple[float, float, float]:
+    """Las tres variables de un estado con la ventana `t-1` a `t+3`, calculadas aparte del código."""
+    t = day.year * 4 + day.month // 3 - 1
+
+    def unemployment_of(q: int) -> float:
+        year, first = q // 4, 3 * (q % 4) + 1
+        values = [
+            state_unemployment(number, year, m)
+            for m in range(first, first + 3)
+            if (year, m) != MISSING_MONTH
+        ]
+        return sum(values) / len(values)
+
+    window = [unemployment_of(t + k) for k in range(-1, 4)]
+    growth = math.log(
+        state_hpi(number, (t + 3) // 4, (t + 3) % 4 + 1)
+        / state_hpi(number, (t - 1) // 4, (t - 1) % 4 + 1)
+    )
+    return sum(window) / 5, window[-1] - window[0], growth
+
+
+def state_cells(*, time_effects: bool = True) -> pl.DataFrame:
+    """Celdas de `oe_cells_state` con defaults exactos (sin sorteo) a partir de `STATE_BETA`.
+
+    Además del efecto de cada estado, un efecto de cada trimestre que no tiene que ver con la macro (`time_effects`). Lleva
+    filas en ayuda y de Puerto Rico con defaults disparatados, que el contraste no debe ver.
+    """
+    rng = np.random.default_rng(11)
+    state_effect = rng.normal(0, 0.2, len(STATES))
+    quarter_effect = rng.normal(0, 0.3, len(INDEX_QUARTERS)) * time_effects
+    cohort_upper = list(COHORT_UPPER_YEARS)
+    records = []
+    for segment in SEGMENTS:
+        band = -16 if segment == "current" else -4
+        for number, state in enumerate(STATES):
+            for i, day in enumerate(INDEX_QUARTERS):
+                x = state_variables(number, day)
+                macro = sum(b * v for b, v in zip(STATE_BETA, x, strict=True))
+                for age in (1, 4):
+                    vintage = max(day.year - age, 1999)
+                    cohort = bisect_left(cohort_upper, vintage)
+                    expected_pd = cell_pd(band)
+                    logit = (
+                        math.log(expected_pd / (1 - expected_pd))
+                        + TRUE_AGE[age_group(age)]
+                        + TRUE_COHORT[cohort]
+                        - 1.0
+                        + state_effect[number]
+                        + quarter_effect[i]
+                        + macro
+                    )
+                    p = 1 / (1 + math.exp(-logit))
+                    base = {
+                        "property_state": state,
+                        "snapshot_date": day,
+                        "segment": segment,
+                        "age_year": age,
+                        "vintage": vintage,
+                        "pd_band": band,
+                        "no_hpi": False,
+                        "rows": 2000,
+                        "expected": 2000 * expected_pd,
+                    }
+                    records.append(
+                        base
+                        | {
+                            "in_forbearance": None if day.year < 2014 else False,
+                            "defaults": 2000 * p,
+                        }
+                    )
+                if number == 0:
+                    garbage = base | {"defaults": 1500.0}
+                    records.append(garbage | {"in_forbearance": True})
+                    records.append(
+                        garbage
+                        | {
+                            "property_state": "PR",
+                            "in_forbearance": False,
+                            "no_hpi": True,
+                        }
+                    )
+    return pl.DataFrame(records, schema_overrides={"in_forbearance": pl.Boolean})
+
+
+def write_state_inputs(
+    external: Path, processed: Path, reports: Path, *, time_effects: bool = True
+) -> None:
+    """Paro y HPI de los 51 estados, `oe_cells_state` y los efectos de edad y cosecha de la etapa 1."""
+    for number, state in enumerate(STATES):
+        write_fred_csv(
+            external / "fred" / f"{state}UR.csv",
+            [
+                (
+                    date(y, m, 1).isoformat(),
+                    "."
+                    if (y, m) == MISSING_MONTH
+                    else str(state_unemployment(number, y, m)),
+                )
+                for y, m in months((2000, 1), LAST_MONTH)
+            ],
+        )
+    write_state_csv(
+        external / "hpi" / "hpi_at_state.csv",
+        [
+            (state, y, q, state_hpi(number, y, q))
+            for number, state in enumerate(STATES)
+            for y, q in quarters((1999, 1), LAST_QUARTER)
+        ],
+    )
+    path = processed / "oe_cells_state" / "variant=main" / "data.parquet"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    state_cells(time_effects=time_effects).write_parquet(path)
+    lines = ["specification,segment,effect,level,value,std_error,weight_share"]
+    for segment in SEGMENTS:
+        for effect, labels, values in (
+            ("age", AGE_LABELS, TRUE_AGE),
+            ("cohort", COHORT_LABELS, TRUE_COHORT),
+        ):
+            lines += [
+                f"main,{segment},{effect},{label},{v},0.01,0.1"
+                for label, v in zip(labels, values, strict=True)
+            ]
+    reports.mkdir(parents=True, exist_ok=True)
+    (reports / "age_cohort_effects_main.csv").write_text(
         "\n".join(lines) + "\n", encoding="utf-8"
     )

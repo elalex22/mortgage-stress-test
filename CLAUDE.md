@@ -14,6 +14,10 @@ Fases 1 y 2 cerradas (v0.1-fase1 y v0.2-fase2). La Fase 3 está en implementaci�
 - Entrenar el retador LightGBM (después de pd.train; solo lee train y calibración): uv run python -m mortgage_stress_test.pd.train_challenger --mode dev|full (rejilla prerregistrada: no se amplía ni se cambia tras ver resultados, decisiones 69 y 70)
 - Validar la PD (métricas, semáforo, veredicto, comparación con el retador e informe): uv run python -m mortgage_stress_test.pd.validate --mode dev|full (necesita antes pd.train y pd.train_challenger; dev: solo train y CV; el test in-time y el OOT se abren SOLO con full y el modelo definitivo, decisión 65; un rechazo devuelve 0, decisión 64)
 - Puntuar toda la tabla y sacar la serie O/E de la Fase 3 (después de pd.validate): uv run python -m mortgage_stress_test.pd.score --variant main|strict (sin --mode: solo el modelo definitivo; --config es configs/phase3.yaml, que apunta a phase2.yaml; pd_scores, oe_cells y oe_cells_state se quedan en data/, solo se publica oe_by_quarter_{v}.csv)
+- Datos macro y escenarios de la Fase 3: uv run python -m mortgage_stress_test.satellite.external [--refresh] (a data/external/; clave de FRED en .env)
+- Etapa 1 del satélite, índice del ciclo (después de pd.score): uv run python -m mortgage_stress_test.satellite.index --variant main|strict (publica en reports/satellite/)
+- Etapa 2, criterios, contraste por estado e informe (después de satellite.index con las dos variantes): uv run python -m mortgage_stress_test.satellite.fit (todo prerregistrado: no se cambian especificaciones ni criterios tras ver resultados; un rechazo devuelve 0, decisión 92)
+- Escenarios y overlay (después de satellite.fit; se niega si el índice cambió después): uv run python -m mortgage_stress_test.satellite.scenarios
 - Tests: uv run pytest -q   | un fichero: uv run pytest tests/test_target.py -q
 - Tests rápidos: uv run pytest -q -m "not slow" (los ejecuta el hook Stop al terminar cada turno).
 - Suite completa: uv run pytest -q, OBLIGATORIA antes de cada commit; el hook no ejecuta los tests marcados con @pytest.mark.slow.
