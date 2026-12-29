@@ -1,6 +1,6 @@
 # 0003. Modelo satélite macro: forma, variables, estimación, escenarios y aceptación
 
-- **Estado:** aceptada. Sin código ni ajuste.
+- **Estado:** aceptada. En implementación; sin ajuste.
 - **Fecha:** 2026-12-27
 - **Reglas resultantes:** [SPEC_fase3.md](../SPEC_fase3.md)
 - **Antecedente:** [0002](0002-modelo-pd.md) (decisiones 31-73). La numeración continúa para que "decisión N" sea única en
@@ -391,3 +391,27 @@ de cosecha (SPEC_fase3 §2.1).
     durante los 6 primeros trimestres, lo que duró la moratoria observada.
 18. **Proyección:** la edad avanza y la cosecha se mantiene.
 19. **Examen futuro:** el mismo criterio de error que la prueba 1, sin anclaje, con al menos dos snapshots limpios.
+
+## Precisiones antes de implementar (2026-12-28)
+
+Al planificar la implementación aparecieron puntos que la spec dejaba abiertos. Se cierran **antes** de calcular el índice y
+de estimar, para que ninguno se elija viendo el resultado. Las reglas están en SPEC_fase3 §12.
+
+**Decididas por el usuario**
+
+| Regla | Por qué | Descartado |
+|---|---|---|
+| P1: intervalo de Newey-West con la t de Student y `n−k` grados de libertad | Coherente con la corrección `n/(n−k)` que ya pide la decisión 82; algo más ancho, así que más exigente con C1 | La normal (±1,96) |
+| P3: "sin el resto de 2021" reestima las dos etapas | Es una distorsión de las ayudas, como la COVID, que la decisión 83 saca de las dos | Solo la etapa 2 |
+| P4: "desde 2013-03" solo en la etapa 2 | La inmadurez de la cartera ya la controla la etapa 1. Reestimarla desde 2013 separaría mal edad y cosecha: las cosechas 2005-2008 solo aparecerían con 5 años o más. La pregunta es si los coeficientes macro dependen de la crisis | Las dos etapas |
+| P5: parejas de cosechas dentro de cada grupo principal | La primera propuesta (parejas seguidas desde 1999) juntaba 2019 y 2020, que la decisión 77 separa: la sensibilidad habría cambiado a la vez el detalle y los cortes | Parejas seguidas desde 1999 |
+| P6 y P7: repetición con regla aditiva; dinámica y diferencias sin anclar | La misma regla que el paro. La dinámica y las diferencias ya arrancan en el último dato: anclarlas corregiría dos veces el punto de partida | Anclar todas; no proyectar las alternativas en la repetición |
+| P12: adverso con ayudas en `h` = 1 a 6 | `h` = 0 es la foto observada de la cartera, donde solo llevan overlay las filas que ya están en ayuda | `h` = 0 a 5 |
+
+**Propuestas al planificar y aprobadas**
+
+- **P2, bloques móviles:** es la forma habitual del bootstrap por bloques. Con bloques sin solapar, 86 trimestres darían
+  solo unos 10 bloques distintos.
+- **P9, purga de calendario:** como en Newey-West, lo que contamina es la cercanía en el tiempo, no la posición en la muestra.
+- **P10, repliegue sin anclar:** una senda observada no tiene residuo `z − ẑ` que desvanecer.
+- **P8, P11 y P13:** se siguen de la spec (§10 rechaza claves desconocidas, §2.2 no recorta ventanas y §8.1 dice "todos").

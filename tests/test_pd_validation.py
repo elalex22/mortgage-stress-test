@@ -505,7 +505,7 @@ def test_pd_score_adds_up_to_the_validation(full, root, tmp_path):
     shutil.copytree(root / "reports", tmp_path / "reports")
     shutil.copytree(root / "processed", tmp_path / "processed")
     for variant in ("main", "strict"):
-        score(small(), variant, tmp_path / "processed", tmp_path / "reports", root / "models")  # fmt: skip
+        score(small(), variant, tmp_path / "processed", tmp_path / "reports", root / "models", band_width=0.25)  # fmt: skip
         quarters = {}
         for r in rows_of(tmp_path / "reports" / f"oe_by_quarter_{variant}.csv"):
             quarters.setdefault(r["snapshot_date"], []).append(r)

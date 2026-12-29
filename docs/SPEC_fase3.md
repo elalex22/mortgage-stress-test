@@ -5,7 +5,8 @@ Este documento dice **qué** debe hacer la Fase 3 y cómo se comprueba. El **por
 vocabulario. El modelo de PD es el de [SPEC_fase2.md](SPEC_fase2.md) y el target, el de [SPEC.md](SPEC.md); aquí no se
 redefinen.
 
-Todo lo de este documento se fija **antes** de calcular el índice del ciclo y de estimar ninguna regresión.
+Todo lo de este documento se fija **antes** de calcular el índice del ciclo y de estimar ninguna regresión. Los puntos que
+quedaban abiertos se cerraron antes de implementar: están en §12, y mandan sobre el resto si hay duda.
 
 ## 1. Objetivo y alcance
 
@@ -397,6 +398,7 @@ Solo con datos sintéticos (`tests/fixtures/`). Los tests de más de 1 s se marc
 | N07 | Trimestres excluidos | No mueven edad ni cosecha, y tienen índice |
 | N08 | Efectos de edad y cosecha | Media ponderada 0 |
 | N09 | Celdas por tramo frente a ajuste fila a fila | Índice igual dentro de la tolerancia fijada en el test |
+| N10 | Parejas de cosechas (§12) | Ninguna cruza un corte entre grupos principales |
 
 ### 11.4 Etapa 2 e inferencia (`test_sat_fit.py`)
 
@@ -452,3 +454,24 @@ Solo con datos sintéticos (`tests/fixtures/`). Los tests de más de 1 s se marc
 
 `scenario_index.csv`, los efectos de edad y cosecha, el overlay, la regla de los préstamos sin HPI (§7.5), la traducción de
 precios (§7.1) y el veredicto.
+
+## 12. Precisiones fijadas antes de implementar (2026-12-28)
+
+Se fijan antes de calcular el índice y de estimar. No cambian ninguna decisión ni ningún criterio; el motivo de cada una está
+en la [0003](decisions/0003-modelo-satelite.md), "Precisiones antes de implementar".
+
+| # | Apartado | Regla |
+|---|---|---|
+| P1 | §4.2 | El intervalo de Newey-West es `β ± t(0,975; n−k) · error`, con la t de Student |
+| P2 | §4.2 | Bootstrap de bloques móviles (solapados) dentro de cada tramo sin hueco; los bloques sorteados se encadenan y se recortan a `n` |
+| P3 | §4.3 | "Sin el resto de 2021" reestima **las dos etapas**: excluye además de 2021-06 a 2021-12, y su índice se calcula después, como el de la COVID |
+| P4 | §4.3 | "Desde 2013-03" afecta **solo a la etapa 2**, con el índice principal |
+| P5 | §4.3 | "Cosechas de dos en dos": parejas **dentro de cada grupo principal**, desde su primer año (en `≤2002`, 1999); si sobra un año, va solo: 1999-2000, 2001-02, 2003-04, 2005-06, 2007-08, 2009-10, 2011-12, 2013-14, 2015-16, 2017-18, 2019, 2020-21, 2022-23, 2024-25 |
+| P6 | §4.3, §7.1 | Repetición 2007-2011 de las alternativas: tipo hipotecario y diferencial BBB, `x(2025T4) + x(2006T4+h) − x(2006T4)`; PIB, las tasas observadas en `2006T4+h` |
+| P7 | §4.3, §7.3 | La dinámica y las diferencias se proyectan desde el último `z` observado (2025-06) y **no se anclan** |
+| P8 | §4.3 | Las definiciones de las sensibilidades son constantes del código: §10 no tiene claves para ellas |
+| P9 | §6.2 | La purga de 3 trimestres se cuenta en trimestres de calendario |
+| P10 | §6.3, §7.3 | El repliegue no se ancla. `strict` sigue la especificación que decida `main` (también el repliegue) |
+| P11 | §7 | El índice de escenario solo existe con la ventana completa (principal: `h` = 0 a 10) |
+| P12 | §7.4 | "Los 6 primeros trimestres" del adverso con ayudas son `h` = 1 a 6 |
+| P13 | §8.1 | `pd.score --config` es `configs/phase3.yaml` por defecto; apunta a `phase2.yaml` con `inputs.phase2_config` |

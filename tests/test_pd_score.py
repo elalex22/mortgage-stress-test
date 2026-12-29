@@ -19,15 +19,26 @@ from fixtures.pd_validate import validation_table, write_variant
 
 from mortgage_stress_test.pd.config import load_phase2_config
 from mortgage_stress_test.pd.sampling import DERIVED_COLUMNS, hash_bucket
-from mortgage_stress_test.pd.score import cells_of, main, oe_table, score
+from mortgage_stress_test.pd.score import (
+    CELL_KEYS,
+    SERIES_KEYS,
+    STATE_CELL_KEYS,
+    cells_of,
+    main,
+    oe_table,
+    pd_band,
+    score,
+)
 from mortgage_stress_test.pd.scorecard import grade, score_points
 from mortgage_stress_test.pd.train import train
 from mortgage_stress_test.pd.train_challenger import train_challenger
 from mortgage_stress_test.pd.validate import load_challengers, load_models
+from mortgage_stress_test.pd.validation import age_year
 
 REPO = Path(__file__).parents[1]
 CONFIG = load_phase2_config(REPO / "configs" / "phase2.yaml")
 TEST_CONFIG = challenger_config(CONFIG)
+BAND = 0.25  # cells.pd_band_width_logit de configs/phase3.yaml
 SLOW_FIXTURES = {"root", "scored"}
 IDS = re.compile(r"F\d{2}Q\d\d{7}")
 START = date(2002, 3, 1)
@@ -45,6 +56,9 @@ def rows(day, segment, pds, defaults, age=30, aid=False, no_hpi=False):
             "loan_age_months": pl.Series([age] * n, dtype=pl.Int16),
             "in_forbearance": pl.Series([aid] * n, dtype=pl.Boolean),
             "no_hpi": [no_hpi] * n,
+            "vintage": pl.Series([2005] * n, dtype=pl.Int16),
+            "property_state": ["CA"] * n,
+            "pd_band": pd_band(np.log(np.array(pds) / (1 - np.array(pds))), BAND),
             "default_12m": pl.Series([1] * defaults + [0] * (n - defaults), dtype=pl.Int8),
             "pd_scorecard": pl.Series(pds, dtype=pl.Float64),
         }
@@ -101,7 +115,7 @@ def test_cells_split_by_age_aid_and_hpi():
             rows(day, "current", [0.1] * 6, 0, age=400, aid=False, no_hpi=True),
         ]
     )
-    cells = cells_of(frame)
+    cells = cells_of(frame, SERIES_KEYS)
     assert cells.columns == [
         "snapshot_date", "segment", "age_year", "in_forbearance", "no_hpi", "rows", "defaults", "expected",
     ]  # fmt: skip
@@ -202,7 +216,9 @@ def scored(root, tmp_path_factory):
     before = contents(out / "models")
     lines = []
     summaries = {
-        v: score(TEST_CONFIG, v, *paths_of(out), progress=lines.append).summary()
+        v: score(
+            TEST_CONFIG, v, *paths_of(out), band_width=BAND, progress=lines.append
+        ).summary()
         for v in ("main", "strict")
     }
     return out, before, lines, summaries
@@ -297,6 +313,46 @@ def test_series_and_cells_add_up(scored, tables, variant):
         assert float(r["oe"]) == pytest.approx(defaults / expected, abs=1e-6)
 
 
+@pytest.mark.parametrize("variant", ["main", "strict"])
+def test_fase3_cells_match_the_rows(scored, tables, variant):
+    """Las celdas ampliadas (SPEC_fase3 §2.1), recalculadas desde las PD guardadas y la tabla de variables."""
+    out, table = scored[0], tables[variant]
+    keys = ["loan_id", "snapshot_date"]
+    columns = [
+        "default_12m",
+        "loan_age_months",
+        "vintage",
+        "property_state",
+        "in_forbearance",
+        "hpi_level",
+    ]
+    scores = output(out, "pd_scores", variant)
+    rows = scores.join(table.select(*keys, *columns), on=keys).with_columns(
+        no_hpi=pl.col("hpi_level") == "none"
+    )
+    pds = rows["pd_scorecard"].to_numpy()
+    rows = rows.with_columns(pd_band=pl.Series(pd_band(np.log(pds / (1 - pds)), BAND)))
+    for name, cell_keys in (
+        ("oe_cells", CELL_KEYS),
+        ("oe_cells_state", STATE_CELL_KEYS),
+    ):
+        found = output(out, name, variant)
+        assert found.columns == [*cell_keys, "rows", "defaults", "expected"]
+        wanted = rows.group_by(
+            *[age_year().alias(k) if k == "age_year" else pl.col(k) for k in cell_keys]
+        ).agg(
+            rows=pl.len().cast(pl.Int64),
+            defaults=pl.col("default_12m").cast(pl.Int64).sum(),
+            expected=pl.col("pd_scorecard").sum(),
+        )
+        both = wanted.join(found, on=list(cell_keys), suffix="_cells", nulls_equal=True)
+        assert both.height == wanted.height == found.height
+        assert (both["rows"] == both["rows_cells"]).all() and (
+            both["defaults"] == both["defaults_cells"]
+        ).all()
+        np.testing.assert_allclose(both["expected"], both["expected_cells"])
+
+
 def test_r06_strict_uses_the_models_of_main(scored, tables):
     """Con las mismas variables, la PD es la misma aunque el default de `strict` sea otro. No se ajusta nada."""
     out, before, _, _ = scored
@@ -313,7 +369,7 @@ def test_the_challenger_does_not_touch_the_series(scored, root, tmp_path, monkey
 
     monkeypatch.setattr(module, "RIVAL", "a")
     out = copy(root, tmp_path, ["main"])
-    score(TEST_CONFIG, "main", *paths_of(out))
+    score(TEST_CONFIG, "main", *paths_of(out), band_width=BAND)
     assert series(out) == series(scored[0])
     assert not output(out, "pd_scores")["pd_challenger"].equals(output(scored[0], "pd_scores")["pd_challenger"])  # fmt: skip
 
@@ -337,12 +393,12 @@ def test_r04_identical_runs_and_no_leftovers(scored, root, tmp_path):
     leftover.parent.mkdir()
     leftover.write_bytes(b"de una ejecucion interrumpida")
     before = set(contents(root / "reports"))
-    score(TEST_CONFIG, "main", *paths_of(out))
+    score(TEST_CONFIG, "main", *paths_of(out), band_width=BAND)
     assert set(contents(out / "reports")) - before == {"oe_by_quarter_main.csv"}
-    assert {p.name for p in (out / "processed").iterdir()} == {"features", "pd_scores", "oe_cells"}  # fmt: skip
+    assert {p.name for p in (out / "processed").iterdir()} == {"features", "pd_scores", "oe_cells", "oe_cells_state"}  # fmt: skip
     name = "oe_by_quarter_main.csv"
     assert (out / "reports" / name).read_bytes() == (scored[0] / "reports" / name).read_bytes()  # fmt: skip
-    for folder in ("pd_scores", "oe_cells"):
+    for folder in ("pd_scores", "oe_cells", "oe_cells_state"):
         assert output(out, folder).equals(output(scored[0], folder))
 
 
@@ -357,8 +413,14 @@ def yaml_config(tmp_path, mode="full"):
     content["binning"].update(trends=dict(binning.trends), categorical=list(binning.categorical), binary=list(binning.binary))  # fmt: skip
     content["selection"]["psi_exempt"] = {}
     content["challenger"] = CHALLENGER_BLOCK
-    path = tmp_path / "phase2.yaml"
-    path.write_text(yaml.safe_dump(content), encoding="utf-8")
+    phase2 = tmp_path / "phase2.yaml"
+    phase2.write_text(yaml.safe_dump(content), encoding="utf-8")
+    phase3 = yaml.safe_load(
+        (REPO / "configs" / "phase3.yaml").read_text(encoding="utf-8")
+    )
+    phase3["inputs"]["phase2_config"] = str(phase2)
+    path = tmp_path / "phase3.yaml"
+    path.write_text(yaml.safe_dump(phase3), encoding="utf-8")
     return path
 
 
@@ -380,8 +442,14 @@ def broken(case, out, table):
         shutil.rmtree(out / "processed" / "features")
     elif case == "no_column":
         write_variant(out / "processed", table.drop("hpi_level"), "main")
+    elif case == "no_vintage":
+        write_variant(out / "processed", table.drop("vintage"), "main")
     else:
-        column = {"null_segment": "segment", "null_target": "default_12m"}.get(case)
+        column = {
+            "null_segment": "segment",
+            "null_target": "default_12m",
+            "null_vintage": "vintage",
+        }.get(case)
         if case == "repeated_row":
             table = pl.concat([table, table.tail(1)])
         elif case == "other_segment":
@@ -400,6 +468,8 @@ def broken(case, out, table):
         ("no_model", 2, "pd.train"),
         ("no_table", 2, "pd.features"),
         ("no_column", 2, "hpi_level"),
+        ("no_vintage", 2, "vintage"),
+        ("null_vintage", 1, "vintage"),
         ("null_segment", 1, "segment"),
         ("other_segment", 1, "segment"),
         ("null_target", 1, "default_12m"),

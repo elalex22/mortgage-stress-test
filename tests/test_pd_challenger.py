@@ -214,7 +214,7 @@ def test_l16_the_three_commands_run_with_the_real_types(wide):
 def test_l16_pd_score_runs_with_the_real_types(wide):
     _, root = wide
     for variant in ("main", "strict"):
-        report = score(REAL, variant, root / "processed", root / "reports", root / "models")  # fmt: skip
+        report = score(REAL, variant, root / "processed", root / "reports", root / "models", band_width=0.25)  # fmt: skip
         path = root / "processed" / "pd_scores" / f"variant={variant}" / "data.parquet"
         assert parquet_types(path) == {
             "loan_id": "VARCHAR", "snapshot_date": "DATE", "segment": "VARCHAR", "hash_bucket": "INTEGER",

@@ -1,19 +1,19 @@
 # Proyecto
 Stress test de una cartera hipotecaria con el Freddie Mac Single-Family Loan-Level Dataset (SFLLD):
 Fase 1 ingesta y target -> Fase 2 modelo PD -> Fase 3 modelo satélite macro -> Fase 4 escenarios y Monte Carlo -> Fase 5 informe.
-Fases 1 y 2 cerradas (v0.1-fase1 y v0.2-fase2). La siguiente es la Fase 3, que empieza con la entrevista y la spec (docs/contexto_fase3.md). Proyecto de portfolio orientado a consultoras de riesgos.
+Fases 1 y 2 cerradas (v0.1-fase1 y v0.2-fase2). La Fase 3 está en implementación: su spec (docs/SPEC_fase3.md) y sus decisiones (docs/decisions/0003-modelo-satelite.md) están aprobadas. Proyecto de portfolio orientado a consultoras de riesgos.
 
 
 # Entorno
 - Windows. Python 3.12 gestionado con uv: usar SIEMPRE `uv run` / `uv add`, nunca pip ni otro Python del sistema.
-- Paquete: src/mortgage_stress_test/ (Fase 1 en el subpaquete data/; Fase 2 en el subpaquete pd/).
+- Paquete: src/mortgage_stress_test/ (Fase 1 en el subpaquete data/; Fase 2 en el subpaquete pd/; Fase 3 en el subpaquete satellite/).
 
 # Comandos
 - Instalar: uv sync
 - Entrenar la PD (binning, filtros, forward y scorecards): uv run python -m mortgage_stress_test.pd.train --mode dev|full (--mode manda sobre sampling.mode, que se queda en full; dev escribe en reports/pd_model/dev/ y models/dev/, fuera del repo)
 - Entrenar el retador LightGBM (después de pd.train; solo lee train y calibración): uv run python -m mortgage_stress_test.pd.train_challenger --mode dev|full (rejilla prerregistrada: no se amplía ni se cambia tras ver resultados, decisiones 69 y 70)
 - Validar la PD (métricas, semáforo, veredicto, comparación con el retador e informe): uv run python -m mortgage_stress_test.pd.validate --mode dev|full (necesita antes pd.train y pd.train_challenger; dev: solo train y CV; el test in-time y el OOT se abren SOLO con full y el modelo definitivo, decisión 65; un rechazo devuelve 0, decisión 64)
-- Puntuar toda la tabla y sacar la serie O/E de la Fase 3 (después de pd.validate): uv run python -m mortgage_stress_test.pd.score --variant main|strict (sin --mode: solo el modelo definitivo; pd_scores y oe_cells se quedan en data/, solo se publica oe_by_quarter_{v}.csv)
+- Puntuar toda la tabla y sacar la serie O/E de la Fase 3 (después de pd.validate): uv run python -m mortgage_stress_test.pd.score --variant main|strict (sin --mode: solo el modelo definitivo; --config es configs/phase3.yaml, que apunta a phase2.yaml; pd_scores, oe_cells y oe_cells_state se quedan en data/, solo se publica oe_by_quarter_{v}.csv)
 - Tests: uv run pytest -q   | un fichero: uv run pytest tests/test_target.py -q
 - Tests rápidos: uv run pytest -q -m "not slow" (los ejecuta el hook Stop al terminar cada turno).
 - Suite completa: uv run pytest -q, OBLIGATORIA antes de cada commit; el hook no ejecuta los tests marcados con @pytest.mark.slow.

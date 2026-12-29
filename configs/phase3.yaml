@@ -1,0 +1,45 @@
+# Parámetros de la Fase 3 (docs/SPEC_fase3.md §10). El código no contiene estos valores: los lee y los valida al
+# arrancar (`satellite/config.py`). Los criterios, el repliegue y los cortes se fijaron ANTES de estimar (decisiones 74-93).
+inputs:
+  phase2_config: configs/phase2.yaml     # FRED (URL y nombre de la variable de la clave), scorecards y muestreo
+
+# Series y escenarios (§2). La clave de FRED NUNCA va aquí.
+external:
+  fred_series: {unemployment: UNRATE, hpi: USSTHPI, state_unemployment_suffix: UR}
+  fed_scenarios:
+    baseline: "https://www.federalreserve.gov/supervisionreg/files/2026_Final_Supervisory_Baseline_Domestic.csv"
+    severely_adverse: "https://www.federalreserve.gov/supervisionreg/files/2026_Final_Supervisory_Severely_Adverse_Domestic.csv"
+    historic: "https://www.federalreserve.gov/supervisionreg/files/2026_Final_Historic_Domestic.csv"
+
+# Celdas ampliadas de pd.score (§2.1) y grupos de cosecha de la etapa 1 (decisión 77).
+cells:
+  pd_band_width_logit: 0.25
+  cohort_group_upper_years: [2002, 2004, 2008, 2012, 2019]   # el último grupo es lo posterior
+
+# Etapa 1: índice del ciclo (§3).
+index:
+  age_groups: [0, 1, 2, 3, 4, 5, 6, [7, 9], 10]              # el 10 son 10 años o más
+  excluded_snapshots: {from: "2019-06", to: "2021-03"}       # COVID (decisión 83)
+
+# Etapa 2: regresión sobre la macro e inferencia (§4).
+satellite:
+  window_quarters: {from: -1, to: 3}                         # decisión 79
+  variables: [unemp_level, unemp_change, hpi_growth]         # el principal (decisiones 78 y 93)
+  alternatives: [gdp_growth, mortgage_rate_change, bbb_spread]   # solo sensibilidad
+  newey_west_lags: {decision: 8, report: [4, 12]}
+  bootstrap: {block_quarters: 8, replicates: 2000, seed: 42}
+
+# Criterios de aceptación (§6). Fijados antes de estimar: no se tocan.
+validation:
+  blocks: [["2002-03", "2006-12"], ["2007-03", "2011-12"], ["2012-03", "2019-03"], ["2021-06", "2025-06"]]
+  crisis_block: 1                        # posición en la lista, desde 0
+  purge_quarters: 3
+  crisis_rise: {base: ["2005-03", "2006-12"], peak: ["2008-03", "2009-12"], min_share: 0.6667}
+
+# Escenarios y proyección (§7).
+scenarios:
+  jump_off: "2025-12"
+  last_quarter: "2029-03"
+  replay_from: "2006-12"                 # trimestre que corresponde al punto de partida
+  anchor: {observed: {from: "2024-09", to: "2025-06"}, half_life_quarters: 2}
+  aid_scenario_quarters: 6
