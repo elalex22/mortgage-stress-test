@@ -498,3 +498,107 @@ conocían las cifras de todas las opciones, así que el argumento tiene que ser 
 **Coste.** El primer año es suave: en `current` el adverso baja de +0,23 a +0,04 antes de subir, aunque siempre por encima del
 base (el margen mínimo tras 2025T4 es 0,09 en `current` y 0,06 en `delinquent`). Que quede por encima no está garantizado por
 construcción. Y es un cambio posterior: por eso la versión prerregistrada se publica al lado.
+
+## Lectura de los resultados (2026-12-30)
+
+Escrita **después** de ver las salidas. No cambia ningún criterio ni ninguna especificación. Las cifras son de
+`reports/satellite/`, con la definición principal (`main`) salvo que se diga otra cosa.
+
+### 1. Veredicto: rechazado en los dos segmentos
+
+| Segmento | Falla | Con qué cifra |
+|---|---|---|
+| `current` | C1 | El mejor de los dos límites inferiores del paro es -0,067 (tiene que ser positivo) |
+| `current` | U1, bloques | Error fuera de bloque 0,473, peor que predecir la media (0,438) |
+| `current` | U1, dirección | Sin 2007-2011 predice que el índice **baja** en 2008-09 (-0,57 frente a -0,38 en 2005-06) |
+| `current` | U3 | El adverso queda hasta 0,36 por debajo del base (`h` = 8 a 10) |
+| `delinquent` | U3 | El adverso queda 0,06 por debajo del base (`h` = 9 y 10) |
+
+- C2 se cumple (el precio tiene signo negativo), así que la escalera no prueba la especificación sin precio, y no se ha
+  calculado.
+- `delinquent` pasa C1, C2, U1 y U2: solo falla la coherencia al final del horizonte. En `h` = 10 el nivel del paro suma +0,24,
+  pero el paro ya baja más deprisa en el adverso que en el base (-0,19) y los precios se recuperan más (-0,11). La regla se
+  fijó antes y se aplica tal como está.
+- La regresión sobre la macro no se usa: la Fase 4 usa el repliegue.
+
+### 2. En `current`, el supuesto de cosechas pesa mucho
+
+Sin efecto de cosecha, el paro sí pasaría C1 (nivel 0,139 [0,079; 0,201]; cambio 0,274 [0,188; 0,454]) y el residuo de partida
+`r0` bajaría de 0,50 a 0,12. Con las cosechas de dos en dos, en cambio, sale como el principal. Lo que depende del supuesto es el
+**fallo de C1**, no necesariamente el rechazo: U1 y U3 no se evaluaron sin cosecha, porque una sensibilidad no puede sustituir
+al principal. Y los datos no pueden decir cuál es el supuesto correcto.
+
+### 3. El índice sube en los años recientes (etapa 1)
+
+| Media anual del índice | 2018 | 2025 |
+|---|---|---|
+| `current`, principal | -0,51 | +0,25 |
+| `current`, sin cosecha | -0,87 | -0,27 |
+| `delinquent`, principal | -0,36 | -0,02 |
+| `delinquent`, sin cosecha | -0,51 | -0,19 |
+
+Sube en todas las especificaciones, también en `strict`.
+
+- **La parte común es real:** el O/E de `current` pasa de 0,38-0,54 (CV 2013-2018) a 0,74-0,82 (OOT 2023-2025). Entonces impagaba
+  cerca de la mitad de lo que preveía la scorecard; ahora, tres cuartas partes o más.
+- **Por qué, no lo sabemos.** Hipótesis **no comprobadas:** el efecto bloqueo tras la subida de tipos de 2022 (quien tiene un
+  tipo bajo no se mueve ni refinancia), la inflación y el fin de las ayudas.
+- **El reparto entre cosecha y periodo amplifica la subida.** Los efectos de cosecha de `current` bajan casi de continuo:
+  +0,49 (`<=2002`), +0,15, +0,41, -0,25, -0,43 y -0,52 (`2020+`). Edad, periodo y cosecha están ligados linealmente, así que
+  una tendencia en línea recta puede ir a la cosecha o al periodo, y lo decide la restricción elegida. El índice del principal
+  sube 0,76 entre 2018 y 2025; sin cosecha, 0,60.
+- **Señal de alerta:** `<=2002` (+0,49) sale peor que 2005-08 (+0,41), las cosechas de la burbuja. Es lo contrario de lo que
+  cabría esperar y apunta a que parte del efecto de cosecha es ese reparto.
+- En `delinquent` pasa lo mismo con mucha menos fuerza (de +0,10 a -0,17).
+
+### 4. Por qué falla U1 en `current`
+
+- **Bloques:** el único bloque en calma que el modelo pierde es 2021-06 a 2025-06 (error 0,731 frente a 0,464 de la media). En
+  2002-2006 (0,546 frente a 0,600) y 2012-2019 (0,142 frente a 0,250) gana.
+- **Dirección de la crisis:** no está demostrado que este segundo fallo venga también de los años recientes.
+- La macro no explica el nivel de hoy: `r0` = 0,50. Con el índice del trimestre anterior como regresor, este se lleva casi todo
+  (0,92 [0,59; 0,97]) y los coeficientes del paro quedan cerca de cero. Parte de ese 0,92 es mecánica: las ventanas
+  de dos trimestres seguidos comparten 9 de sus 12 meses, así que es un indicio y no una prueba.
+
+### 5. Contraste por estado
+
+| `current` / `delinquent` | Nacional | Por estado | Estado y trimestre |
+|---|---|---|---|
+| Paro, nivel | 0,003 / 0,054 | 0,030 / 0,044 | 0,051 / 0,022 |
+| Paro, cambio | 0,136 / 0,149 | 0,117 / 0,121 | 0,058 / 0,036 |
+| Precio | -3,07 / -1,93 | -3,27 / -2,49 | -4,11 / -2,82 |
+
+- **Confirma los signos:** más paro, más impago; más subida de precios, menos.
+- **El tamaño del paro** se parece solo en «por estado». Al quitar lo común a cada trimestre cae mucho (en `delinquent`, a
+  0,022 y 0,036 frente a 0,054 y 0,149), y el nivel deja de ser distinguible de cero en los dos segmentos. Parte de la relación
+  nacional puede venir de cosas que pasaron a la vez en todo el país.
+- No es evidencia independiente (son los mismos préstamos y los mismos años) y no decide nada.
+
+### 6. Los trimestres de la COVID
+
+De 2019-06 a 2020-06 el índice quedó muy por debajo de la relación histórica con la macro (entre 0,2 y 1,5 en `current` y
+entre 0,3 y 1,7 en `delinquent`). Es **compatible** con el efecto de las ayudas, pero **no lo mide**:
+
+- lo "predicho" usa el paro de los trimestres siguientes, incluido el salto del confinamiento;
+- desde 2020-09 `current` queda **por encima** de lo predicho (+0,47, +0,27 y +0,37);
+- el índice se calcula sin las filas en ayuda, y quienes no la pidieron son un grupo seleccionado;
+- y el modelo que predice está rechazado.
+
+### 7. Qué se usa en su lugar y qué hereda la Fase 4
+
+- **El repliegue anclado (P21):** el adverso arranca en el mismo punto que el base (+0,23 en `current` y -0,06 en
+  `delinquent`) y llega a 0,65 y 0,80.
+- **El paro de los escenarios ya no interviene.** El índice sale de lo observado, no de la macro de cada escenario: el adverso
+  de la Fed y la repetición 2007-2011 tienen **el mismo índice**. En la PD solo se diferencian por los precios, a través del
+  LTV indexado de la scorecard (y de la regla para los préstamos sin HPI, §7.5): caída máxima del 30 % en el adverso de la Fed
+  y del 14 % en la repetición. Un adverso con el doble de paro daría el mismo índice. Es el coste que ya anotaba la decisión 92.
+  Qué hagan la LGD y la EAD se decide en la Fase 4.
+- **Overlay de las ayudas:** +1,527 en `current` y -1,603 en `delinquent` (en logit), con los signos esperados en §7.4. El de
+  `current` sale de solo 88 impagos.
+- **La Fase 4 hereda** las filas `used = true` de `scenario_index.csv`, los efectos de edad y cosecha del principal (con la
+  salvedad del punto 3), el overlay, la traducción de precios (§7.1), la regla de §7.5 y este veredicto.
+
+### 8. El examen pendiente
+
+La decisión 84 se aplica tal como está escrita: el error `|z − ẑ|` con la macro realizada y sin anclaje, es decir, con la
+regresión principal (el repliegue no usa la macro). La spec no prevé que aprobarlo revierta el veredicto.
