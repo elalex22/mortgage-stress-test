@@ -439,6 +439,7 @@ Solo con datos sintéticos (`tests/fixtures/`). Los tests de más de 1 s se marc
 | Y03 | Anclaje en `h` = 0, 2 y 8 | `r0`, `r0/2` y `r0/16` |
 | Y04 | Overlay | Los desplazamientos reproducen los defaults de cada grupo |
 | Y05 | Adverso con ayudas tras el trimestre 6 | Igual que el adverso |
+| Y06 | Repliegue corregido (P21, **añadido después de los resultados**; `test_p21_the_corrected_fallback_starts_at_the_current_level`) | En `h` = 0 el adverso es igual al base; se separa de la senda prerregistrada en el salto con hoy por `0,5^(h/2)`; adverso y repetición, iguales; el base no cambia |
 
 ### 11.7 Informes (`test_sat_reports.py`)
 
@@ -449,12 +450,25 @@ Solo con datos sintéticos (`tests/fixtures/`). Los tests de más de 1 s se marc
 
 ### 11.8 La Fase 3 está terminada cuando
 
-1. Los tests de §11 pasan y la suite completa sigue en verde.
-2. Las celdas ampliadas reproducen `oe_by_quarter_{v}.csv` con datos reales.
-3. Están publicados el índice, los coeficientes, **todas** las sensibilidades, los criterios y el veredicto, sea cual sea.
-4. El informe dice qué especificación usa la Fase 4 (principal, sin precio o repliegue, por segmento) y que la scorecard está
-   rechazada.
-5. La 0003 recoge la lectura de los resultados, sin cambiar los criterios.
+Revisada el 2026-12-30. Los cinco puntos se cumplen.
+
+- [x] **1.** Los tests de §11 pasan y la suite completa sigue en verde. *939 tests, incluidos los lentos, y `ruff` sin
+  errores. Cada caso de §11 (Q01 a J02) tiene su test.*
+- [x] **2.** Las celdas ampliadas reproducen `oe_by_quarter_{v}.csv` con datos reales. *`pd.score` falla si no suman lo
+  mismo. En la ejecución real terminó con 22.558.342 filas en `main` y 22.392.411 en `strict`, y los ficheros de
+  `reports/pd_model/` quedaron sin cambios.*
+- [x] **3.** Están publicados el índice, los coeficientes, **todas** las sensibilidades, los criterios y el veredicto, sea
+  cual sea. *En `reports/satellite/`: el principal y 13 variantes en `coefficients.csv` y en `scenario_index.csv`, además de
+  `strict` y el repliegue. `strict` tiene índice, efectos y senda, pero no coeficientes: la especificación final de `main`
+  es el repliegue (P10), que no los tiene.*
+- [x] **4.** El informe dice qué especificación usa la Fase 4 (principal, sin precio o repliegue, por segmento) y que la
+  scorecard está rechazada. ***Repliegue** en los dos segmentos, sección 1; la cabecera recuerda el rechazo (A2 y A3).*
+- [x] **5.** La 0003 recoge la lectura de los resultados, sin cambiar los criterios. *Sección «Lectura de los resultados».
+  Desde el commit anterior a ejecutar la regresión (`11dc688`), en `src/` y `configs/` solo cambiaron el repliegue y su nota
+  en el informe (P21, §13).*
+
+Comprobado además el 2026-12-30: ni los ficheros actuales ni el historial contienen datos de préstamos, series
+descargadas, `models/` ni la clave de FRED.
 
 ### 11.9 Qué hereda la Fase 4
 
