@@ -3,7 +3,7 @@
 [![tests](https://github.com/elalex22/mortgage-stress-test/actions/workflows/tests.yml/badge.svg)](https://github.com/elalex22/mortgage-stress-test/actions/workflows/tests.yml)
 
 > **In English.** An end-to-end credit-risk stress test of a US mortgage portfolio built on the Freddie Mac
-> Single-Family Loan-Level Dataset (Release 48, 1999-2025 vintages). Two of five phases are finished.
+> Single-Family Loan-Level Dataset (Release 48, 1999-2025 vintages). Three of five phases are finished.
 > **Phase 1** turns the raw loan-level files into a typed, quality-checked modelling table with a 12-month default
 > target, with explicit, tested rules for forbearance, absorbing default and right-censoring. **Phase 2** builds a
 > 12-month PD model: two WoE logistic scorecards (loans up to date and loans in arrears), validated in time and out of
@@ -12,20 +12,31 @@
 > below the required minimum (52.4 % against 60 %), and the score distribution of loans in arrears shifts too much
 > (PSI 0.36 against 0.25). A LightGBM challenger shows why: the scorecard left out past-delinquency information that
 > was in the data. The scorecard is kept as champion with its limits documented, and its successor is pre-registered.
-> In progress: a macro satellite model. Next: Monte Carlo losses (Vasicek) and a final report. Only code, synthetic fixtures and
-> small-cell-suppressed aggregates are published, never loan-level data. The documentation is in Spanish.
+> **Phase 3** builds a macro satellite model that should turn unemployment and house prices into defaults. **It is also
+> REJECTED, in both segments:** for loans up to date the unemployment effect cannot be told apart from zero and the model
+> predicts unseen periods worse than the historical mean; both segments give a severe scenario milder than the baseline
+> at some point. The pre-registered fallback is used instead: the path observed in 2007-2011. So scenario unemployment
+> plays no role, and the Fed's severe scenario and the 2007-2011 replay differ only through house prices. One change was
+> made after seeing the results (the fallback now starts at today's level), and both versions are published. Next: Monte
+> Carlo losses (Vasicek) and a final report. Only code, synthetic fixtures and small-cell-suppressed aggregates are
+> published, never loan-level data. The documentation is in Spanish.
 
 ## En resumen
 
-- **La pregunta:** si la economía empeora, ¿cuánto pierde una cartera hipotecaria? Van dos fases de cinco: los datos
-  y el modelo que estima la probabilidad de impago de cada hipoteca. Las pérdidas se calcularán en la Fase 4.
-- **El modelo de la Fase 2 no supera su propia validación.** El listón se fijó antes de ver los resultados y no se ha
-  bajado. Con hipotecas nuevas de los mismos años funciona igual de bien; en los años siguientes ordena peor el riesgo
-  de lo exigido.
-- **Se sabe en buena parte por qué.** Un segundo modelo, usado solo como diagnóstico, enseña que faltaba información
-  que sí estaba en los datos: sobre todo, si el cliente se retrasó hace poco.
-- **Se sigue adelante con él, y se dice.** Está escrito para qué sirve y para qué no, y cómo se examinará a su
-  sucesor.
+- **La pregunta:** si la economía empeora, ¿cuánto pierde una cartera hipotecaria? Van tres fases de cinco: los datos,
+  el modelo que estima la probabilidad de impago de cada hipoteca y el que debía ligarla a la economía. Las pérdidas se
+  calcularán en la Fase 4.
+- **El modelo de la Fase 2 no supera su propia validación.** Con hipotecas nuevas de los mismos años funciona igual de
+  bien; en los años siguientes ordena peor el riesgo de lo exigido. Se sabe en buena parte por qué: faltaba información
+  que sí estaba en los datos, sobre todo si el cliente se retrasó hace poco.
+- **El modelo de la Fase 3 tampoco supera sus pruebas,** en ninguno de los dos grupos de hipotecas. En las que van al
+  corriente no se ha podido medir de forma fiable cuántos impagos añade el paro, y en los dos grupos el modelo llega a
+  dar menos impagos en la recesión severa que en el caso normal. En su lugar se usa lo que pasó en la crisis de 2007 a
+  2011, que era el plan de reserva escrito de antemano.
+- **Un cambio se hizo después de ver los resultados,** y se dice: el plan de reserva, tal como estaba escrito, daba al
+  principio menos impagos en la crisis que en el caso normal.
+- **Los listones no se han movido.** Las reglas de aceptación se fijaron antes de ver cada resultado, y los dos
+  rechazos se publican con todo su detalle.
 
 ## Términos que conviene conocer
 
@@ -69,6 +80,14 @@ Y los de la Fase 2, para leer los resultados del modelo:
 | **Préstamo curado** | Una hipoteca que tuvo cuotas atrasadas y se ha puesto al día. |
 | **Prerregistro** | Escribir y fechar qué se va a probar y qué contará como éxito **antes** de ver el resultado, para no acomodar la regla a lo que salga. |
 
+Y los de la Fase 3:
+
+| Término | Qué significa |
+|---|---|
+| **Índice del ciclo** | Cuánto más (por encima de 0) o menos (por debajo) se impagó en cada trimestre de lo que preveía la scorecard, una vez descontadas la antigüedad de las hipotecas y su año de concesión. |
+| **Escenario base y adverso** | Dos futuros de paro y precios de la vivienda que publica la Reserva Federal para sus pruebas de resistencia: el previsto y una recesión severa. |
+| **Repliegue** | Lo que se hace si el modelo no pasa sus pruebas, escrito antes de verlas: usar lo que pasó en la crisis de 2007 a 2011. |
+
 ## Objetivo
 
 Responder a la pregunta que se hace cualquier banco o supervisor: **si la economía empeora, ¿cuánto pierde una
@@ -79,7 +98,7 @@ equipos de riesgo de crédito de los bancos y las consultoras que los revisan:
 |---|---|---|
 | 1 | Carga de los datos, controles de calidad y tabla de modelización con la variable objetivo `default_12m` | **Terminada** |
 | 2 | Modelo de probabilidad de impago a 12 meses, con LTV actualizado con un índice de precios de la vivienda (FHFA), validación fuera de tiempo y modelo retador | **Terminada**, con el modelo **rechazado** en su validación |
-| 3 | Modelo satélite: cómo se desvían los impagos de lo previsto por el modelo según el paro, los tipos de interés y el precio de la vivienda | **En curso:** código terminado, pendiente de ejecutar la regresión y de leer los resultados |
+| 3 | Modelo satélite: cómo se desvían los impagos de lo previsto por el modelo según el paro y el precio de la vivienda (los tipos de interés, como prueba de sensibilidad) | **Terminada**, con el modelo **rechazado**: se usa el repliegue |
 | 4 | Escenarios base y adverso, y simulación de pérdidas (Monte Carlo con el modelo de Vasicek): pérdida esperada, VaR al 99,9 % y *expected shortfall* | |
 | 5 | Informe final | |
 
@@ -93,6 +112,102 @@ equipos de riesgo de crédito de los bancos y las consultoras que los revisan:
 - **Validación de modelos:** cada regla de la variable objetivo está escrita, justificada y comprobada con una
   prueba automática. El modelo se examina con condiciones fijadas de antemano, y el resultado se publica aunque sea un
   rechazo.
+
+## Fase 3: el modelo satélite
+
+> Cifras de la muestra, con la definición principal de impago. Salen de [reports/satellite/](reports/satellite/); el
+> informe completo es [satellite_report.md](reports/satellite/satellite_report.md), las reglas están en
+> [SPEC_fase3.md](docs/SPEC_fase3.md) y la lectura de los resultados, en la
+> [decisión 0003](docs/decisions/0003-modelo-satelite.md).
+
+La scorecard de la Fase 2 ordena hipotecas, pero su nivel no se mueve con la economía. El modelo satélite tenía que decir
+**cuántos impagos más o menos de lo previsto habrá según el paro y el precio de la vivienda.** Se hizo en dos pasos:
+primero, el índice del ciclo de cada trimestre de 2002 a 2025; después, una regresión de ese índice sobre el paro (su
+nivel y cuánto cambia) y la subida de los precios, con 86 trimestres (los de la COVID, aparte). Antes de estimar se
+escribieron las pruebas que tenía que pasar.
+
+### El veredicto: RECHAZADO en los dos grupos
+
+| Prueba, fijada antes de ver los resultados | Al corriente | En mora |
+|---|---|---|
+| Más paro significa más impagos, con suficiente certeza estadística | **No cumple** | Cumple |
+| El precio de la vivienda no empuja al revés de lo esperado | Cumple | Cumple |
+| Predice periodos que no ha visto mejor que suponer "lo de siempre" | **No cumple** | Cumple |
+| Sin haber visto 2007-2011, predice que los impagos suben en la crisis | **No cumple** | Cumple |
+| Recoge al menos dos tercios de la subida de la crisis | Cumple | Cumple |
+| El escenario adverso nunca da menos impagos que el base | **No cumple** | **No cumple** |
+
+- **En las hipotecas al corriente,** que son casi toda la cartera, el fallo es de fondo. Desde 2021 se ha impagado cada
+  vez más respecto a lo que preveía la scorecard, con el paro bajo y los precios altos, y el modelo no lo explica.
+- **En las que ya deben cuotas** falla solo la última prueba, al final del horizonte: en el escenario de la Reserva
+  Federal el paro ya está bajando y los precios recuperándose más deprisa que en el base.
+- **Ojo con un supuesto.** Si no se distingue entre años de concesión, el efecto del paro sí pasaría la primera prueba en
+  las hipotecas al corriente. Los datos no permiten saber qué supuesto es el correcto, y el elegido se fijó de antemano.
+
+### Qué se usa en su lugar
+
+**Lo que pasó en 2007-2011.** En el adverso, el índice repite la senda de aquella crisis, empezando desde el nivel de hoy.
+En el base, pasa del nivel de hoy a la media histórica. En las hipotecas al corriente, en su peor momento (la observación
+de marzo de 2028) el adverso da unas **dos veces y media** los impagos del base, sin contar todavía el efecto de los
+precios. El primer año se separan poco.
+
+Esto tiene una consecuencia importante: **el paro de cada escenario ya no interviene.**
+
+- El adverso de la Reserva Federal y la repetición de 2007-2011 usan **el mismo índice**. Un adverso con el doble de paro
+  daría el mismo.
+- En la probabilidad de impago solo se diferenciarán por **el precio de la vivienda**, que entra en la scorecard a través
+  del LTV: el adverso de la Reserva Federal baja los precios hasta un 30 % y la repetición, un 14 %.
+- Sirve para estimar qué pasaría en una crisis **como la de 2007**, no para comparar escenarios de paro distintos.
+
+![Índice del ciclo observado y por escenario, al corriente y en mora](reports/satellite/scenario_index.png)
+
+*Índice observado y, desde finales de 2025, lo que aplica cada escenario. El adverso de la Reserva Federal no se ve porque
+coincide exactamente con la línea de la repetición. En punteado, el adverso tal como se fijó antes de ver los resultados.*
+
+**Lo que la Fase 3 sí aporta.** Lo rechazado es la segunda etapa, la que liga el índice con la economía. La Fase 4
+recibe además:
+
+- **El efecto de la antigüedad.** En las hipotecas al corriente el riesgo sube con los años: a igual perfil y momento,
+  una de diez años o más impaga casi el doble que una en su primer año. En las que ya deben cuotas apenas cambia. Durante
+  el escenario, las hipotecas envejecen trimestre a trimestre.
+- **El efecto del año de concesión:** las concedidas hasta 2008 impagan más que la media y las posteriores, menos.
+- **El ajuste de las ayudas,** calculado aparte: con pagos aplazados, las que estaban al corriente impagan bastante más
+  que el resto, y las que ya debían cuotas, bastante menos.
+
+Con dos cautelas. El tamaño de los dos primeros depende del supuesto sobre los años de concesión, y ninguno pasó por
+pruebas de aceptación como las de la segunda etapa. El ajuste de las ayudas sale de un solo episodio y, en las hipotecas
+al corriente, de 88 impagos.
+
+### Un cambio hecho después de ver los resultados
+
+El repliegue escrito de antemano copiaba el índice de 2007-2011 tal cual. Esa crisis empezó desde un nivel muy bajo y hoy
+está bastante más alto, así que **el escenario adverso arrancaba por debajo del base**: daba menos impagos en una recesión
+severa que en el caso normal. Fue un error al planificar.
+
+Se corrigió **después de ver los resultados**: ahora arranca en el nivel de hoy y se acerca a la senda de la crisis en unos
+dos años, con la misma regla que ya se usaba para el resto. No cambia el veredicto, ningún criterio ni ningún
+coeficiente. Las dos versiones están publicadas, las salidas originales quedaron antes en el repositorio (commit
+`9223b47`) y las opciones descartadas, en la [decisión 0003](docs/decisions/0003-modelo-satelite.md).
+
+### Comparando estados
+
+Como casi todo lo que se sabe del efecto de la economía sale de una sola crisis, se repitió la regresión comparando estados
+entre sí. **La dirección es la esperada:** más paro, más impagos; más subida de precios, menos. Pero al quitar lo que pasó
+a la vez en todo el país, **el efecto de que el paro suba se reduce mucho,** así que parte de la relación nacional puede
+venir de otras cosas que ocurrieron al mismo tiempo. No es una prueba independiente (son las mismas hipotecas) y no decide nada.
+
+### Lo que no se puede concluir
+
+- **Por qué se impaga más que antes** respecto a lo que prevé la scorecard. Puede ser el efecto bloqueo tras la subida de
+  tipos de 2022, la inflación o el fin de las ayudas; no se ha comprobado ninguna, y parte de la subida depende de cómo se
+  reparte entre año de concesión y momento.
+- **Cuánto evitaron las ayudas de la COVID.** Entre mediados de 2019 y de 2020 el índice quedó muy por debajo de la
+  relación histórica, pero la comparación no sirve para medir su efecto.
+- **Que el paro pese sin la crisis de 2008.** Usando solo datos desde 2013, su efecto no se distingue de cero en ningún
+  grupo.
+
+El modelo tiene un examen pendiente, escrito de antemano, con datos desde mediados de 2026. Aprobarlo no revierte el
+rechazo.
 
 ## Fase 2: el modelo de probabilidad de impago
 
@@ -146,10 +261,10 @@ enseña qué habría pasado de verdad: hasta 2018, cada año se predice con un m
 En 2009, la predicción para las hipotecas al corriente era del 0,6 %, y la realidad fue más del triple. En los años
 tranquilos ocurre lo contrario: de mediados de 2021 a mediados de 2025 hubo unos 7 impagos por cada 10 previstos.
 
-**Era lo esperado, y es el punto de partida de la Fase 3.** El modelo ya tiene en cuenta el precio de la vivienda a
-través del LTV, pero eso solo recoge una parte de la crisis. El modelo satélite tendrá que explicar el resto: se
-estimará sobre el O/E de cada trimestre ([la serie](reports/pd_model/oe_by_quarter_main.csv)), que en las hipotecas al
-corriente va de 0,28 en junio de 2020 a 2,60 en marzo de 2009.
+**Era lo esperado, y fue el punto de partida de la Fase 3.** El modelo ya tiene en cuenta el precio de la vivienda a
+través del LTV, pero eso solo recoge una parte de la crisis. El modelo satélite intentó explicar el resto a partir del O/E
+de cada trimestre ([la serie](reports/pd_model/oe_by_quarter_main.csv)), que en las hipotecas al corriente va de 0,28 en
+junio de 2020 a 2,60 en marzo de 2009. No superó sus pruebas ([arriba](#fase-3-el-modelo-satélite)).
 
 ![Probabilidad de impago media prevista y tasa real por año](reports/pd_model/calibration_by_year.png)
 
@@ -181,7 +296,7 @@ características, y cambiar de modelo después de ver quién gana es justo lo qu
 bajan y el rechazo lo acompaña en las fases siguientes.
 
 - **Para qué sirve:** en una prueba de resistencia importa sobre todo **cuántas** hipotecas impagan en total, y ese
-  nivel lo ajustará la Fase 3.
+  nivel lo ajusta la Fase 3 (con el repliegue, porque su modelo tampoco pasó sus pruebas).
 - **Para qué no sirve:** para decidir sobre clientes concretos, ni para repartir la pérdida con detalle entre grados,
   estados o cosechas. En un banco necesitaría un plan de corrección y límites de uso.
 - **Por qué no se arregla ya:** los años que sirven de examen ya se han mirado. Un modelo corregido ahora parecería
@@ -195,8 +310,8 @@ En los años de construcción, las hipotecas en su primer año impagan mucho men
 más edad, más. Se había escrito que lo segundo se debía a la crisis: las hipotecas de 2005 a 2007 tenían esa edad cuando
 llegó. Se fijó la regla para comprobarlo, se publicó y después se hizo la consulta. **Los datos no apoyan esa
 explicación:** al comparar hipotecas del mismo trimestre, el O/E de las que están en sus años 2 a 6 sigue siendo un 26 %
-mayor que el de las que están en el año 1. Lo del primer año sí se repite en todas las épocas. Por eso la Fase 3 tendrá
-que controlar la edad y la cosecha ([lectura completa](docs/decisions/0002-modelo-pd.md)).
+mayor que el de las que están en el año 1. Lo del primer año sí se repite en todas las épocas. Por eso la Fase 3
+controla la edad y la cosecha ([lectura completa](docs/decisions/0002-modelo-pd.md)).
 
 ## Fase 1: tres hallazgos sobre los datos
 
@@ -247,7 +362,7 @@ hipotecas vivas y una antigüedad media de 17 meses. A partir de ahí la regla s
 siempre ([decisión 29](docs/decisions/0001-definicion-default-y-poblacion.md)).
 
 Aun así, 17 meses de antigüedad media no corresponden a una cartera madura: no se
-estabiliza hasta marzo de 2013, con 48 meses. Por eso la Fase 3 repetirá el análisis
+estabiliza hasta marzo de 2013, con 48 meses. Por eso la Fase 3 repitió el análisis
 empezando en esa fecha, para comprobar que las conclusiones no dependen de la elección.
 
 ![Peso de cada cosecha en la cartera viva a lo largo del tiempo](reports/eda/portfolio_composition.png)
@@ -274,7 +389,7 @@ fecha de observación de 2020, solo el 5,88 % impagó en los 12 meses siguientes
 Excluir esos retrasos evita, por tanto, un pico de impagos que no existió
 ([decisión 4](docs/decisions/0001-definicion-default-y-poblacion.md)). Pero el efecto de una moratoria cambia con la
 época. En la Fase 2 se probó como variable (`in_forbearance`) y **no entró en el modelo**: en los años con los que se
-construyó hay muy pocas moratorias y apenas separaba. Su efecto se tratará en la Fase 3 con un ajuste aparte. La medida
+construyó hay muy pocas moratorias y apenas separaba. Su efecto se trata en la Fase 3 con un ajuste aparte. La medida
 es agregada: no distingue si el cliente se puso al día o pasó a aplazar las cuotas pendientes.
 
 ### Calidad de los datos y otros resultados
@@ -392,9 +507,10 @@ criterios y escenarios), en [configs/phase3.yaml](configs/phase3.yaml). Se compr
 
 ## Decisiones clave
 
-Las reglas están en [docs/SPEC.md](docs/SPEC.md) y [docs/SPEC_fase2.md](docs/SPEC_fase2.md), y su justificación, con las
-alternativas descartadas, en los registros de decisiones de la
-[Fase 1](docs/decisions/0001-definicion-default-y-poblacion.md) y la [Fase 2](docs/decisions/0002-modelo-pd.md).
+Las reglas están en [docs/SPEC.md](docs/SPEC.md), [docs/SPEC_fase2.md](docs/SPEC_fase2.md) y
+[docs/SPEC_fase3.md](docs/SPEC_fase3.md), y su justificación, con las alternativas descartadas, en los registros de
+decisiones de la [Fase 1](docs/decisions/0001-definicion-default-y-poblacion.md), la
+[Fase 2](docs/decisions/0002-modelo-pd.md) y la [Fase 3](docs/decisions/0003-modelo-satelite.md).
 
 **Fase 1, los datos:**
 
@@ -425,14 +541,26 @@ alternativas descartadas, en los registros de decisiones de la
   examen dentro de tiempo. Se dejan 12 meses de separación con los años posteriores.
 - **Un rechazo no se arregla bajando el umbral** (decisión 64). Los años posteriores se abren una sola vez, con el
   modelo definitivo (decisión 65).
-- **La Fase 3 se estimará sobre el O/E, no sobre la tasa de impago** (decisión 53). El precio de la vivienda ya está en
+- **La Fase 3 se estima sobre el O/E, no sobre la tasa de impago** (decisión 53). El precio de la vivienda ya está en
   el modelo a través del LTV, y con la tasa se contaría dos veces.
+
+**Fase 3, la economía:**
+
+- **Dos pasos** (decisiones 74 y 77): primero un índice del ciclo que descuenta la antigüedad y el año de concesión;
+  después, su relación con el paro y los precios.
+- **La COVID, aparte** (decisiones 83 y 85): esos trimestres no estiman nada, porque las ayudas rompieron la relación.
+- **Criterios escritos antes de estimar** (decisiones 90-93), incluido qué hacer si el modelo no los pasaba. No se prueba
+  nada más.
+- **Un cambio posterior se marca como tal** ([SPEC de la Fase 3, §13](docs/SPEC_fase3.md)) y la versión original se sigue
+  publicando.
 
 ## Limitaciones
 
 - **El modelo está rechazado** por su validación: ordena las hipotecas al corriente peor de lo exigido fuera de tiempo.
-- **Su nivel es el de la media de 2002 a 2018,** no el de un año concreto. Hasta la Fase 3 no es una probabilidad
-  adaptada al momento económico, como pide NIIF 9.
+- **El nivel de la scorecard no se ajusta con un modelo económico.** Se intentó en la Fase 3 y se rechazó: el estrés
+  repite el de 2007-2011 y no responde al paro de cada escenario. Como probabilidad adaptada al momento económico, que es
+  lo que pide NIIF 9, es débil.
+- **El ajuste de las hipotecas con ayudas sale de un solo episodio** y, en las que estaban al corriente, de 88 impagos.
 - **Una sola crisis inmobiliaria.** Lo que se aprenda del efecto de la economía saldrá casi entero de 2007 a 2011.
 - **Puerto Rico y Guam** no tienen índice de precios en la fuente: sus hipotecas no responderán a una caída del precio
   de la vivienda.
@@ -442,8 +570,8 @@ alternativas descartadas, en los registros de decisiones de la
   marcar un impago que no lo es. El análisis exploratorio mide su tamaño de forma agregada.
 - **Cartera joven al principio:** en la fecha de inicio (`representative_from`, marzo de 2002) la antigüedad media
   es de 17 meses, frente a unos 48 en una cartera madura. Las tasas de 2002–2005 salen de hipotecas que aún no han
-  llegado a la edad en que más impagan. La Fase 3 repetirá el análisis desde marzo de 2013 (`sensitivity_from`), que a
-  cambio deja fuera la crisis de 2008.
+  llegado a la edad en que más impagan. La Fase 3 repitió el análisis desde marzo de 2013 (`sensitivity_from`): sin la
+  crisis de 2008, el efecto del paro no se distingue de cero.
 - **Impagos que no se ven:** los anteriores a la compra de la hipoteca por Freddie Mac y los ocurridos en meses sin
   dato.
 - **Ventanas que se solapan:** con fechas de observación trimestrales, un mismo impago aparece hasta en 4 filas. La
@@ -456,15 +584,13 @@ alternativas descartadas, en los registros de decisiones de la
 
 ## Próximas fases
 
-- **Fase 3, modelo satélite (en curso):** explicar el O/E de cada trimestre con el paro, los tipos de interés y el precio
-  de la vivienda, controlando la edad y la cosecha de las hipotecas, y tratar aparte las ayudas de la COVID. Se repetirá
-  empezando en marzo de 2013 (`sensitivity_from`) para medir cuánto pesa la cartera joven de 2002 a 2012. Punto de
-  partida: [contexto_fase3.md](docs/contexto_fase3.md). Reglas en [SPEC_fase3.md](docs/SPEC_fase3.md) y su porqué en la
-  [decisión 0003](docs/decisions/0003-modelo-satelite.md).
 - **Fase 4, pérdidas:** pérdida en caso de impago (LGD) y exposición en el momento del impago (EAD) a partir de los
   campos de pérdidas; correlación implícita frente al 15 % que fija Basilea, y simulación Monte Carlo con el modelo
-  de Vasicek en los escenarios de la Reserva Federal.
+  de Vasicek en los escenarios de la Reserva Federal. De la Fase 3 recibe el índice de cada escenario (el repliegue),
+  el efecto de la antigüedad y del año de concesión y el ajuste de las ayudas.
 - **Fase 5:** informe de la prueba de resistencia.
+- **Exámenes pendientes, con datos que aún no existen:** el del modelo satélite y el de la
+  [segunda versión de la scorecard](docs/scorecard_v2_prerregistro.md).
 
 ## Estructura
 
