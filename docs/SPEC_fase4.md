@@ -2,7 +2,7 @@
 
 Este documento dice **qué** debe hacer la Fase 4 y cómo se comprueba. El **porqué** de cada decisión, lo que se descartó y el
 vocabulario (PD, LGD, EAD, VaR…) están en [decisions/0004-perdidas-montecarlo.md](decisions/0004-perdidas-montecarlo.md)
-(decisiones 94 a 124). El target es el de [SPEC.md](SPEC.md), la PD el de [SPEC_fase2.md](SPEC_fase2.md) y el índice del
+(decisiones 94 a 125). El target es el de [SPEC.md](SPEC.md), la PD el de [SPEC_fase2.md](SPEC_fase2.md) y el índice del
 ciclo el de [SPEC_fase3.md](SPEC_fase3.md); aquí no se redefinen, salvo el corte de información (§2.2).
 
 Todo lo de este documento se fija **antes** de estimar ninguna pieza de la Fase 4 y de calcular ninguna pérdida. Este fichero y
@@ -289,10 +289,21 @@ pérdida = EAD (saldo a 2025-12) × LGD del modelo
 ```
 
 Se trata como un default del primer trimestre: `PD = 1`, LTV a 2025-12 y el `δ` del año 1 de cada escenario (el de largo plazo
-junto a la distribución incondicional). Publica su peso en saldo y su pérdida en **línea aparte**. No entra en el Monte Carlo:
-su pérdida es una cifra fija que se suma al total (§12.3). Como usa el LTV de hoy, **no depende de la senda de precios**. La
-probabilidad de liquidación del modelo es la de un default recién producido, no la de uno que lleva años abierto. Las tres cosas
-se declaran.
+junto a la distribución incondicional). Publica su peso en saldo y su pérdida en **línea aparte**. Como usa el LTV de hoy, **no
+depende de la senda de precios**. La probabilidad de liquidación del modelo es la de un default recién producido, no la de uno
+que lleva años abierto. Las dos cosas se declaran.
+
+**En el Monte Carlo** (decisión 125) su `PD` es 1 en todas las simulaciones y su LGD lleva el enlace de §8.5, con el `Z` del
+año 1 de esa simulación:
+
+```
+pérdida_stock(z) = Σ EAD · mín( LGD · m(z), 150 % )
+```
+
+- `m(z)` tiene media 1: la pérdida **media** del stock no cambia (salvo lo que recorte el tope); sube en años malos y baja en
+  buenos.
+- En las condicionadas se centra en la LGD del escenario, con su `δ` (como la decisión 121).
+- La EL determinista de los escenarios no lleva `m(z)`.
 
 ## 8. Correlación de activos (decisiones 106 a 109)
 
@@ -365,6 +376,7 @@ LGD(z) = mín( LGD_escenario · m(z), 150 % )
 - Curados: su tasa de recaída histórica (o la del escenario, en las condicionadas) actúa como PD media y se condiciona al mismo
   `Z` con la `ρ` de su segmento (al corriente o en mora).
 - En los préstamos en ayuda a 2025-12, el overlay en el año 1, como en los escenarios.
+- El stock en default, con `PD = 1` y su LGD movida por `Z` (§7.2).
 
 ### 9.2 Simulación
 
@@ -385,16 +397,16 @@ LGD(z) = mín( LGD_escenario · m(z), 150 % )
 | ES | Media de las pérdidas iguales o mayores que el VaR |
 | Capital | VaR − EL |
 
-En dólares y en % de la EAD a 2025-12, a 1 y 3 años, con las líneas y el total de §12.3. La suma de *performing* y curados se hace
-**en cada simulación**. Además, el **percentil** de la distribución incondicional en el que cae la pérdida de cada escenario,
-calculado sobre la parte simulada (sin el stock).
+En dólares y en % de la EAD a 2025-12, a 1 y 3 años, con las líneas y el total de §12.3. La suma de las tres líneas se hace
+**en cada simulación**. Además, el **percentil** de la distribución incondicional en el que cae la pérdida de cada escenario, por
+línea y para el total.
 
 ### 9.4 Comparación con Basilea (decisión 109)
 
 - **Capital económico:** con la `ρ` estimada.
 - **Referencia de Basilea:** fórmula de CRE31.14 préstamo a préstamo con `R = 0,15`, PD TTC y LGD *downturn* fija (precios en el
   mínimo del adverso y `δ` medio de 2007-2009), a 1 año, sin ajuste por vencimiento. Se aplica también a los curados, con su
-  tasa de recaída TTC como PD.
+  tasa de recaída TTC como PD. El stock entra con la LGD *downturn* fija; con `PD = 1` la fórmula le da capital cero.
 - **Curva** del VaR frente a `ρ` de 0,01 a 0,30, con la estimada, su intervalo, la corregida y 0,15 marcadas.
 
 ### 9.5 Comprobación de granularidad (decisión 120)
@@ -482,7 +494,8 @@ LGD(z) = N(N⁻¹(PD(z)) − k) / PD(z),     k = (N⁻¹(PD) − N⁻¹(PD·LGD)
 ```
 
 Sin parámetros que estimar; `PD` y `LGD` son las centrales de la distribución. La `LGD` se limita aquí al 100 %, porque la
-fórmula trabaja con tasas.
+fórmula trabaja con tasas. Al stock no se le aplica (con `PD = 1` no está definida): conserva su LGD, como en la sensibilidad de
+LGD constante.
 
 ## 11. Aceptación
 
@@ -588,12 +601,12 @@ Toda cifra de pérdida del informe y de sus tablas (EL, VaR, ES, capital, escena
 |---|---|
 | Cartera *performing* | Motor y Monte Carlo |
 | Curados | Tasa de recaída; también en el Monte Carlo |
-| Stock en default | `EAD × LGD`, fija |
+| Stock en default | `EAD × LGD`; en el Monte Carlo la LGD se mueve con `Z` |
 | **Total** | La suma |
 
 - En la EL el total es la suma de las tres.
-- En el VaR y el ES, el total es el cuantil (o la cola) de la suma *performing* + curados **de cada simulación**, más el stock.
-- El capital total es `VaR total − EL total`: el stock, al ser fijo, no aporta capital.
+- En el VaR y el ES, el total es el cuantil (o la cola) de la suma de las tres líneas **de cada simulación**.
+- El capital total es `VaR total − EL total`.
 - El stock cuenta en el año 1 y en el acumulado.
 - Los criterios de §11.1 se siguen juzgando sobre la cartera *performing*.
 
@@ -617,7 +630,8 @@ Toda cifra de pérdida del informe y de sus tablas (EL, VaR, ES, capital, escena
 - **48 meses** dejan como no liquidadas las ejecuciones muy largas.
 - **Saldo sin pagos parciales** (EAD algo alta) y sin tratar la parte sin interés de los préstamos modificados.
 - **Cosecha frente a periodo:** el supuesto pesa mucho (0003); por eso la sensibilidad sin cosecha.
-- **El stock es fijo en el total:** su LGD no sube con `Z`, así que la cola total queda algo por debajo.
+- **Stock:** el enlace LGD-Z se estima con defaults recién producidos y se le aplica con el `Z` del año 1, aunque se liquide a
+  lo largo de varios años.
 - **Basilea** se usa como referencia, no como cálculo regulatorio.
 - **El examen** es limpio en estimación, no en diseño (§2.2).
 
@@ -772,6 +786,7 @@ Es lógica de default: estos casos se escriben **antes** que el código.
 | LM06 | Condicionada: media de `LGD(z)` | La LGD del escenario, con su `δ` |
 | LM07 | Granularidad | Las dos versiones reciben los mismos `Z`; salen 99 y 99,9 % |
 | LM08 | Cartera con curados | La suma por simulación; `ρ` del segmento |
+| LM09 | Stock en el Monte Carlo | Media de la pérdida igual a `EAD × LGD`; crece con `z`; el mismo `z` del año 1 que el resto |
 
 ### 15.6 Escenarios, aceptación y salidas (`test_loss_scenarios.py`, `test_loss_acceptance.py`, `test_loss_reports.py`)
 
@@ -785,7 +800,7 @@ Es lógica de default: estos casos se escriben **antes** que el código.
 | LA03 | Rechazo | Informe marcado y código 0 |
 | LA04 | Atribución con un error sembrado en una pieza | Desaparece en su paso |
 | LA05 | Liquidaciones con `actual_loss` vacío, a mano | Parte imputada exacta; cota con 0 ≤ media ≤ doble |
-| LO03 | Cada tabla de pérdidas | Tres líneas y el total; VaR total = cuantil de la suma simulada + stock |
+| LO03 | Cada tabla de pérdidas | Tres líneas y el total; VaR total = cuantil de la suma simulada de las tres |
 | LO01 | Salidas | Sin `loan_id` y con las marcas de `disclosure` |
 | LO02 | Dos ejecuciones | Ficheros idénticos |
 

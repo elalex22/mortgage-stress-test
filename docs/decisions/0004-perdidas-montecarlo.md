@@ -8,7 +8,8 @@
 
 Este registro explica **por qué** se eligió cada opción y qué se descartó. Las decisiones 94-116 salen de una entrevista de 23
 preguntas, de una en una; las 117-121, de las precisiones hechas al aprobar el plan y de dos preguntas más; las 122-124, de los
-cambios pedidos al dar el visto bueno a los documentos. Si una decisión cambia, se actualizan a la vez este documento, SPEC_fase4.md y los tests.
+cambios pedidos al dar el visto bueno a los documentos; la 125, de una enmienda posterior al commit y anterior a cualquier
+cálculo. Si una decisión cambia, se actualizan a la vez este documento, SPEC_fase4.md y los tests.
 
 Sobre las fuentes: lo que se dice de la **práctica habitual** en banca (atribución de pérdidas, cadenas de Markov, enfoque de
 cura y severidad, cuadro de amortización, regresiones de LGD) **no está contrastado con textos normativos**. Lo contrastado
@@ -102,6 +103,7 @@ está en "Hechos externos", con enlace.
 | 122 | Anclaje | El residuo de 2024 decae también por el hueco hasta 2025T4 |
 | 123 | `actual_loss` vacío | Se publica cuánto pesa la imputación, con dos cotas |
 | 124 | Pérdida total | Siempre, con sus tres líneas a la vista |
+| 125 | Stock en el Monte Carlo | Su LGD se mueve con `Z`, sin cambiar la media |
 
 ## Cartera y proyección
 
@@ -327,8 +329,8 @@ y la pérdida esperada con cada uno.
 
 ### 118. Stock en default, en línea aparte
 **Precisión:** no se excluye en silencio. Se publica su peso en saldo y su pérdida (`PD = 1`, EAD × LGD del modelo).
-Es «en default» quien a 2025-12 cumple E1 sin exención o E2. Fuera del Monte Carlo. Su probabilidad de liquidación es la de un
-default recién producido: se declara.
+Es «en default» quien a 2025-12 cumple E1 sin exención o E2. Su probabilidad de liquidación es la de un default recién
+producido: se declara. El borrador lo dejaba fuera del Monte Carlo; **cambiado por la 125**.
 
 ### 119. Curados, con su tasa de recaída
 **El hueco:** la regla P4 deja fuera a quien impagó alguna vez, aunque lleve años al corriente. La scorecard nunca los vio.
@@ -371,9 +373,24 @@ El veredicto se juzga con la media.
 
 ### 124. La pérdida total, siempre
 Cartera *performing*, curados y stock en default se calculan de forma distinta, y dar solo la primera dejaría fuera pérdida.
-Toda cifra del informe lleva las tres líneas y el total. En el VaR, la parte simulada se suma simulación a simulación y el stock
-se añade fijo.
-- **Coste:** tablas más largas, y la cola total no recoge que la LGD del stock también subiría en un año malo.
+Toda cifra del informe lleva las tres líneas y el total. En el VaR se suman simulación a simulación.
+- **Coste:** tablas más largas.
+
+## Enmienda posterior (125)
+
+Pedida tras el commit `f7a8b2c` y antes de cualquier cálculo.
+
+### 125. El stock también lleva el enlace LGD-Z
+**El problema:** el stock entraba en el total como cifra fija. Su LGD no subía en un año malo, así que la cola total quedaba por
+debajo y el stock no aportaba capital, cuando lo que se pierde en una ejecución sí depende de cómo vaya la economía.
+**Descartado:** la cifra fija.
+
+**Elegido:** en el Monte Carlo, `PD = 1` y `LGD · m(z)` con el `Z` del año 1 de cada simulación. Como `m(z)` tiene media 1, la
+pérdida media no cambia.
+- En las condicionadas, centrado en la LGD del escenario (como la 121).
+- En Frye-Jacobs el stock conserva su LGD: la fórmula no está definida con `PD = 1`.
+- **Coste:** el enlace se estimó con defaults recién producidos, y se aplica un solo `Z` a liquidaciones que se reparten en
+  varios años.
 
 ## Hechos externos
 
@@ -423,7 +440,7 @@ al escribir la spec.
 | Monte Carlo (plan) | 100.000 simulaciones, `Z` de −6 a 6, semilla 42; 99,9 % y 99 % |
 | 3 años (nuevo) | Suma sin descontar; interpolación con error máximo del 0,1 % |
 | LGD de la referencia de Basilea (nuevo) | Precios en el mínimo del adverso y `δ` medio de 2007-2009 |
-| Stock (nuevo) | Como un default del primer trimestre: LTV a 2025-12 y `δ` del año 1; fuera del Monte Carlo |
+| Stock (nuevo) | Como un default del primer trimestre: LTV a 2025-12 y `δ` del año 1 (en el Monte Carlo, 125) |
 | Ciclo y precios (plan) | Ciclo: índice, matriz, prepago, recaída, tipo y `δ`. Precios: índice de precios. Interacción: el resto |
 | Rejilla (plan) | La senda del adverso reescalada a la caída pedida |
 | Sin cosecha (plan) | Sensibilidad de la EL |
@@ -433,4 +450,4 @@ al escribir la spec.
 | Examen (plan) | Motor commiteado antes de cargar rendimiento posterior a 2026-06; diagnóstico con precios y tipos realizados |
 | Residuo que decae (nuevo) | Es la media de los 4 trimestres de 2024, como en la Fase 3, fechada en 2024T4 |
 | Examen, `actual_loss` vacío (nuevo) | La misma imputación y las mismas cotas que la reconciliación |
-| Total en Basilea y percentil (nuevo) | Basilea se aplica también a los curados; el percentil de cada escenario se calcula sin el stock |
+| Total en Basilea y percentil (nuevo) | Basilea se aplica también a los curados; el percentil de cada escenario, por línea y total |

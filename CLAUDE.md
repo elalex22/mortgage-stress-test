@@ -1,7 +1,7 @@
 # Proyecto
 Stress test de una cartera hipotecaria con el Freddie Mac Single-Family Loan-Level Dataset (SFLLD):
 Fase 1 ingesta y target -> Fase 2 modelo PD -> Fase 3 modelo satélite macro -> Fase 4 escenarios y Monte Carlo -> Fase 5 informe.
-Fases 1, 2 y 3 cerradas (v0.1-fase1, v0.2-fase2 y v0.3-fase3). Lo siguiente es la Fase 4 (LGD/EAD, correlación y Monte Carlo): reglas en docs/SPEC_fase4.md y el porqué en docs/decisions/0004-perdidas-montecarlo.md (decisiones 94-124); sin implementar. No cambiarlo sin actualizar los dos y los tests. Proyecto de portfolio orientado a consultoras de riesgos.
+Fases 1, 2 y 3 cerradas (v0.1-fase1, v0.2-fase2 y v0.3-fase3). Lo siguiente es la Fase 4 (LGD/EAD, correlación y Monte Carlo): reglas en docs/SPEC_fase4.md y el porqué en docs/decisions/0004-perdidas-montecarlo.md (decisiones 94-125); sin implementar. No cambiarlo sin actualizar los dos y los tests. Proyecto de portfolio orientado a consultoras de riesgos.
 
 
 # Entorno
