@@ -1,7 +1,7 @@
 # Proyecto
 Stress test de una cartera hipotecaria con el Freddie Mac Single-Family Loan-Level Dataset (SFLLD):
 Fase 1 ingesta y target -> Fase 2 modelo PD -> Fase 3 modelo satélite macro -> Fase 4 escenarios y Monte Carlo -> Fase 5 informe.
-Fases 1, 2 y 3 cerradas (v0.1-fase1, v0.2-fase2 y v0.3-fase3). Lo siguiente es la Fase 4 (LGD/EAD, correlación y Monte Carlo), todavía sin spec. Proyecto de portfolio orientado a consultoras de riesgos.
+Fases 1, 2 y 3 cerradas (v0.1-fase1, v0.2-fase2 y v0.3-fase3). Lo siguiente es la Fase 4 (LGD/EAD, correlación y Monte Carlo): reglas en docs/SPEC_fase4.md y el porqué en docs/decisions/0004-perdidas-montecarlo.md (decisiones 94-124); sin implementar. No cambiarlo sin actualizar los dos y los tests. Proyecto de portfolio orientado a consultoras de riesgos.
 
 
 # Entorno
@@ -38,7 +38,7 @@ Fases 1, 2 y 3 cerradas (v0.1-fase1, v0.2-fase2 y v0.3-fase3). Lo siguiente es l
 - Nunca variables de calendario (snapshot_date, vintage) como predictores, ni las que lo encubren: orig_interest_rate, current_interest_rate y orig_upb (decisión 45) y channel sin agrupar, cuya T solo existe hasta la cosecha 2008 (decisión 58; se usa channel_group). Lista en FORBIDDEN_PREDICTORS de pd/config.py. Las formas del binning se fijan a priori en configs/, nunca mirando los datos. ltv_indexed es obligatoria: si es redundante con orig_ltv, sale orig_ltv.
 - El satélite de la Fase 3 se estima sobre el O/E por trimestre, no sobre la tasa bruta (decisión 53: el HPI ya está en la PD vía ltv_indexed), y controla antigüedad y cosecha, no solo el periodo (decisión 67 y nota de la 73: la scorecard no las incluye y no se modifica). Lo que hereda la Fase 3: docs/contexto_fase3.md.
 - Modelo satélite: docs/SPEC_fase3.md; el porqué, en docs/decisions/0003-modelo-satelite.md (decisiones 74-93). No cambiarlo sin actualizar los dos y los tests; los criterios, el repliegue y las sensibilidades se fijaron antes de estimar.
-- El modelo satélite está RECHAZADO en los dos segmentos y la Fase 4 usa el repliegue (decisión 92): no se reespecifica, no se prueban más variables ni se bajan los criterios. La Fase 4 lee las filas `used = true` de reports/satellite/scenario_index.csv, los efectos de edad y cosecha (age_cohort_effects_main.csv) y overlay.csv. Con el repliegue el paro del escenario no interviene: el adverso de la Fed y la repetición 2007-2011 comparten índice y en la PD solo difieren por el precio de la vivienda (0003, "Lectura de los resultados"). El cambio posterior a los resultados (P21) está en SPEC_fase3 §13.
+- El modelo satélite está RECHAZADO en los dos segmentos y la Fase 4 usa el repliegue (decisión 92): no se reespecifica, no se prueban más variables ni se bajan los criterios. La Fase 4 NO calcula con las filas `used = true` de reports/satellite/: recalcula el índice, los efectos de edad y cosecha y el overlay con rendimiento solo hasta 2025-12, sin tocar reports/satellite/ (decisiones 117 y 122, SPEC_fase4 §2); lo publicado en la Fase 3 queda como sensibilidad. Con el repliegue el paro del escenario no interviene: el adverso de la Fed y la repetición 2007-2011 comparten índice y en la PD solo difieren por el precio de la vivienda (0003, "Lectura de los resultados"). El cambio posterior a los resultados (P21) está en SPEC_fase3 §13.
 - Clave de FRED solo en .env (FRED_API_KEY); nunca en código, logs ni ficheros.
 
 # Trampas del SFLLD
