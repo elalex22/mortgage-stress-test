@@ -135,19 +135,37 @@ def test_fallback_uses_the_observed_crisis():
     config = CONFIG
     replay, last = REPLAY, quarter_of(date(2025, 6, 1))
     index = {
-        q: float(q - replay) for q in range(quarter_of(date(2002, 3, 1)), last + 1)
+        q: float(q - replay - 3) for q in range(quarter_of(date(2002, 3, 1)), last + 1)
     }
     sample = {q: v for q, v in index.items() if q != replay}
     paths = scenarios.fallback_paths(config, index, set(sample))
-    assert (
-        paths["severely_adverse"] == paths["replay"] == [float(h) for h in range(11)]
-    )  # 2006T4 a 2009T2
+    assert set(paths) == {"none", "decay"}
+    crisis = [float(h - 3) for h in range(11)]  # 2006T4 a 2009T2
+    assert paths["none"]["severely_adverse"] == paths["none"]["replay"] == crisis
     recent = np.mean([index[q] for q in range(quarter_of(date(2024, 9, 1)), last + 1)])
     mean = np.mean(list(sample.values()))
-    base = paths["baseline"]
+    base = paths["none"]["baseline"]
     assert base[0] == pytest.approx(recent)
     assert base[2] == pytest.approx(mean + (recent - mean) / 2)
     assert len(base) == 11
+
+
+def test_p21_the_corrected_fallback_starts_at_the_current_level():
+    """P21 (posterior a los resultados): al adverso se le suma el salto con hoy, que se desvanece como en §7.3."""
+    replay, last = REPLAY, quarter_of(date(2025, 6, 1))
+    index = {
+        q: float(q - replay - 3) for q in range(quarter_of(date(2002, 3, 1)), last + 1)
+    }
+    paths = scenarios.fallback_paths(CONFIG, index, set(index))
+    prerregistered, corrected = paths["none"], paths["decay"]
+    adverse, crisis = corrected["severely_adverse"], prerregistered["severely_adverse"]
+    start_gap = prerregistered["baseline"][0] - crisis[0]  # nivel reciente − 2006T4
+    assert adverse[0] == pytest.approx(corrected["baseline"][0])
+    np.testing.assert_allclose(
+        np.subtract(adverse, crisis), [start_gap * 0.5 ** (h / 2) for h in range(11)]
+    )
+    assert adverse == corrected["replay"]
+    assert corrected["baseline"] == prerregistered["baseline"]  # el base no cambia
 
 
 # --- Y04 e Y05: el overlay -----------------------------------------------------------------------------------------
@@ -329,18 +347,30 @@ def test_command_for_a_rejected_segment_uses_the_observed_crisis(tmp_path):
         for r in rows
         if r["used"] == "true"
     }
-    assert used == {("current", "fallback", "none"), ("delinquent", "fallback", "none")}
+    # P21: se aplica la versión corregida; la prerregistrada se publica al lado, sin aplicar.
+    assert used == {
+        ("current", "fallback", "decay"),
+        ("delinquent", "fallback", "decay"),
+    }
     index = {
         (r["segment"], r["snapshot_date"]): float(r["z"])
         for r in read(world / "reports" / "index_by_quarter_main.csv") if r["specification"] == "main"
     }  # fmt: skip
-    adverse = path_of(rows, "fallback", "current", "severely_adverse", "none")
-    assert adverse == path_of(rows, "fallback", "current", "replay", "none")
+    registered = path_of(rows, "fallback", "current", "severely_adverse", "none")
+    assert registered == path_of(rows, "fallback", "current", "replay", "none")
     assert (
-        adverse[0] == index["current", "2006-12-01"]
-        and adverse[10] == index["current", "2009-06-01"]
+        registered[0] == index["current", "2006-12-01"]
+        and registered[10] == index["current", "2009-06-01"]
     )
-    assert len(path_of(rows, "strict", "current", "baseline", "none")) == 11  # P10
+    adverse = path_of(rows, "fallback", "current", "severely_adverse", "decay")
+    baseline = path_of(rows, "fallback", "current", "baseline", "decay")
+    assert adverse == path_of(rows, "fallback", "current", "replay", "decay")
+    assert adverse[0] == pytest.approx(baseline[0], abs=2e-6)
+    assert adverse[8] - registered[8] == pytest.approx(
+        (adverse[0] - registered[0]) / 16, abs=2e-6
+    )
+    for anchor in ("none", "decay"):  # P10: `strict` sigue a `main`
+        assert len(path_of(rows, "strict", "current", "baseline", anchor)) == 11
     assert path_of(
         rows, "main", "current", "baseline", "decay"
     )  # la sensibilidad se sigue publicando

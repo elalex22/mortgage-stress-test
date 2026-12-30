@@ -70,6 +70,7 @@ def test_j02_two_runs_give_identical_files(reports):
 def test_report_says_what_phase_four_uses_and_that_the_scorecard_is_rejected(reports):
     text = (reports / "satellite_report.md").read_text(encoding="utf-8")
     assert "RECHAZADA (A2 y A3)" in text
+    assert "P21" not in text  # sin repliegue no hay nada que corregir
     assert re.search(r"\| current \| `main` \| 1 \| aceptado \|", text)
     # Las tres especificaciones de cosecha, lado a lado, y los años recientes de cada especificación.
     assert "| término | principal | sin cosecha | cosechas de dos en dos |" in text
@@ -108,3 +109,4 @@ def test_a_rejection_is_explained_in_the_report(tmp_path):
     )
     assert re.search(r"\| current \| `fallback` \| 1 \| rechazado \|", text)
     assert "2007-2011" in text and "sin modelo macro" in text
+    assert "posterior a los resultados" in text and "P21" in text

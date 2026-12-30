@@ -198,6 +198,9 @@ ventana completa). Sin contar el canal del LTV.
 
 **No se prueba nada más.** Un rechazo se publica con el mismo detalle y el programa devuelve 0, como en la decisión 64.
 
+> **Cambiado después de ver los resultados (P21, [§13](#13-cambios-posteriores-a-los-resultados)).** El adverso y la
+> repetición del repliegue se anclan al nivel reciente. Lo de arriba es la regla prerregistrada, que se sigue publicando.
+
 ### 6.4 Examen futuro (prerregistrado, decisión 84)
 
 - **Muestra:** snapshots desde 2026-06, con la primera versión del SFLLD que tenga rendimiento hasta 2027-09 o después (al
@@ -474,7 +477,7 @@ en la [0003](decisions/0003-modelo-satelite.md), "Precisiones antes de implement
 | P7 | §4.3, §7.3 | La dinámica y las diferencias se proyectan desde el último `z` observado (2025-06) y **no se anclan** |
 | P8 | §4.3 | Las definiciones de las sensibilidades son constantes del código: §10 no tiene claves para ellas |
 | P9 | §6.2 | La purga de 3 trimestres se cuenta en trimestres de calendario |
-| P10 | §6.3, §7.3 | El repliegue no se ancla. `strict` sigue la especificación que decida `main` (también el repliegue) |
+| P10 | §6.3, §7.3 | El repliegue no se ancla (cambiado después de los resultados: P21, §13). `strict` sigue la especificación que decida `main` (también el repliegue) |
 | P11 | §7 | El índice de escenario solo existe con la ventana completa (principal: `h` = 0 a 10) |
 | P12 | §7.4 | "Los 6 primeros trimestres" del adverso con ayudas son `h` = 1 a 6 |
 | P13 | §8.1 | `pd.score --config` es `configs/phase3.yaml` por defecto; apunta a `phase2.yaml` con `inputs.phase2_config` |
@@ -485,3 +488,15 @@ en la [0003](decisions/0003-modelo-satelite.md), "Precisiones antes de implement
 | P18 | §4.3, §7.3 | Las diferencias parten del valor **publicado** de las variables en 2025-06, no del de la senda (añadida como la P16) |
 | P19 | §8.2 | `scenario_index.csv` marca con `used = true` las filas que aplica la Fase 4. El adverso con ayudas no tiene filas propias (su índice es el del adverso): `overlay.csv` lleva el overlay, la proporción y los trimestres (añadida el 2026-12-29, antes de estimar; solo formato) |
 | P20 | §5, §8.2 | Contraste por estado: variante `main`, los mismos trimestres que la etapa 2 (sin la COVID) y sin las filas en ayuda; las tres variables del principal aunque el veredicto quite el precio; agrupado con `G/(G−1)` e intervalo `t(G−1)`. La correlación FHFA-Fed del informe se calcula en los trimestres que estiman el principal (añadida el 2026-12-29, antes de estimar) |
+
+## 13. Cambios posteriores a los resultados
+
+Todo lo anterior se fijó antes de estimar. Lo de esta sección se cambió **después de ver los resultados**; las salidas del
+código prerregistrado quedaron antes en el repositorio (commit `9223b47`). El motivo, en la
+[0003](decisions/0003-modelo-satelite.md), "Cambios posteriores a los resultados".
+
+| # | Fecha | Apartado | Cambio |
+|---|---|---|---|
+| P21 | 2026-12-29 | §6.3, P10 | Adverso y repetición del repliegue: `z(2006T4+h) + (r − z(2006T4)) · 0,5^(h/2)`, con `r` la media del índice de 2024-09 a 2025-06. El base no cambia. `scenario_index.csv` publica también la prerregistrada (`anchor = none`, `used = false`) |
+
+**No cambia** ningún criterio, coeficiente ni veredicto, ni el examen futuro (§6.4).

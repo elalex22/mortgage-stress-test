@@ -462,3 +462,39 @@ de estimar, para que ninguno se elija viendo el resultado. Las reglas están en 
   `strict`.
 - **El informe no interpreta:** `satellite_report.md` lo genera el código y es idéntico en cada ejecución, así que explica
   cómo leer cada tabla pero no saca conclusiones. La lectura de los resultados se escribe aquí, después de verlos.
+
+## Cambios posteriores a los resultados
+
+A diferencia de todo lo anterior, esto se decidió **viendo los resultados**. Las salidas del código prerregistrado se
+commitearon antes de tocar nada (`9223b47`).
+
+### P21. El repliegue se ancla al nivel de hoy (2026-12-29)
+
+**Qué se vio.** Los dos segmentos usan el repliegue, y su adverso arrancaba **por debajo** del base: en 2025T4, -0,71 frente a
++0,23 en `current` y -0,31 frente a -0,07 en `delinquent`. En `current` seguía por debajo tres trimestres de 2026. En la Fase 4
+habría dado menos pérdidas en el adverso que en el base.
+
+**De dónde viene.** La P10, propuesta al planificar la implementación, dejó el repliegue sin anclar porque "una senda observada
+no tiene residuo que desvanecer". Era un error: la senda no tiene residuo, pero sí un **salto** con el nivel de hoy. El base de
+repliegue ya lo trataba (va de la media reciente a la media de la muestra); el adverso, no. Nada lo detectó antes: la prueba 3
+solo se aplica al modelo, y los tests sintéticos no comparaban el repliegue con su base.
+
+**Qué se hace.** Al adverso, y a la repetición, se les suma `(r − z(2006T4)) · 0,5^(h/2)`.
+
+**Por qué esta forma.** Es la regla de anclaje de la decisión 89, la misma que se aplica al modelo, y deja el adverso simétrico
+del base: los dos son una senda de destino más el salto de hoy, que se desvanece. No añade ningún parámetro y el máximo sigue
+siendo el de la crisis observada (0,65 frente a 0,61 en `current`; 0,80 frente a 0,79 en `delinquent`). Al elegir ya se
+conocían las cifras de todas las opciones, así que el argumento tiene que ser de principio y no de resultado.
+
+**Descartado:**
+- **`base(h) + z(2006T4+h) − z(2006T4)`,** propuesta por el usuario. Coherente y más severa desde el principio, pero suma
+  toda la subida de la crisis (1,3 en logit en `current`) sobre un nivel que ya es alto: el máximo llegaría a 1,01, muy por
+  encima del 0,61 observado en 2009 (0,92 frente a 0,79 en `delinquent`). Además, el adverso dependería de cuánto se supone
+  que el base vuelve a la media.
+- **Desplazar toda la senda sin desvanecer:** máximos de 1,55 y 1,04. Es el anclaje constante que la decisión 89 descartó.
+- **`máx(base, crisis)`:** coherente por definición, pero sin estrés los primeros trimestres y sin ningún principio detrás.
+- **Dejarlo como estaba:** un adverso menos severo que el base no sirve para una prueba de resistencia.
+
+**Coste.** El primer año es suave: en `current` el adverso baja de +0,23 a +0,04 antes de subir, aunque siempre por encima del
+base (el margen mínimo tras 2025T4 es 0,09 en `current` y 0,06 en `delinquent`). Que quede por encima no está garantizado por
+construcción. Y es un cambio posterior: por eso la versión prerregistrada se publica al lado.

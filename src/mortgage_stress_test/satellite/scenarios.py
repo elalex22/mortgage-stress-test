@@ -8,7 +8,8 @@ No estima nada: toma los coeficientes y el veredicto de `satellite.fit` y les po
   mismo índice que el adverso y solo cambia qué filas llevan el overlay (`overlay.pd_with_aid`).
 - **Anclaje (§7.3):** el residuo medio de los últimos snapshots, `r0`, se suma y se desvanece a la mitad cada 2 trimestres.
   Se publican también las versiones sin anclaje y con anclaje constante.
-- **Repliegue (§6.3):** un segmento rechazado usa la senda del índice observada en 2007-2011, sin modelo macro.
+- **Repliegue (§6.3):** un segmento rechazado usa la senda del índice observada en 2007-2011, sin modelo macro. Desde
+  P21 (§13, **posterior a los resultados**) se ancla al nivel de hoy como el resto; la prerregistrada se publica al lado.
 
 `scenario_index.csv` es lo que hereda la Fase 4: las filas con `used = true` son las que aplica.
 
@@ -138,9 +139,15 @@ def dynamic_path(
 
 def fallback_paths(
     config: Phase3Config, index: Mapping[int, float], sample: set[int]
-) -> dict[str, list[float]]:
-    """El repliegue (§6.3): el adverso y la repetición son la senda observada desde 2006T4; el base va de la media reciente
-    a la media de la muestra con la vida media del anclaje."""
+) -> dict[str, dict[str, list[float]]]:
+    """El repliegue (§6.3), por versión de anclaje y escenario.
+
+    - `none`, la **prerregistrada** (decisión 92): el adverso y la repetición son la senda observada desde 2006T4.
+    - `decay`, la que aplica la Fase 4 (P21, §13, **posterior a los resultados**): a esa senda se le suma el salto entre el
+      nivel reciente y 2006T4, que se desvanece como en §7.3. Los tres escenarios arrancan así en el mismo punto.
+
+    El base va en las dos de la media reciente a la media de la muestra, con la misma vida media.
+    """
     jump = quarter_of(config.scenarios.jump_off)
     horizon = (
         quarter_of(config.scenarios.last_quarter) - jump - config.satellite.window[1]
@@ -152,7 +159,11 @@ def fallback_paths(
     mean = np.mean([index[q] for q in sorted(sample)])
     half_life = config.scenarios.half_life_quarters
     base = [float(mean + anchor_term(recent - mean, h, "decay", half_life)) for h in range(horizon + 1)]  # fmt: skip
-    return {"baseline": base, "severely_adverse": crisis, "replay": list(crisis)}
+    anchored = [float(z + anchor_term(recent - crisis[0], h, "decay", half_life)) for h, z in enumerate(crisis)]  # fmt: skip
+    return {
+        anchor: {"baseline": base, "severely_adverse": list(path), "replay": list(path)}
+        for anchor, path in (("none", crisis), ("decay", anchored))
+    }
 
 
 # --- Entradas -------------------------------------------------------------------------------------------------------
@@ -302,11 +313,11 @@ def scenario_paths(
             sample = {
                 quarter_of(d) for d in own.filter(~pl.col("excluded"))["snapshot_date"]
             }
-            for scenario, path in fallback_paths(config, series, sample).items():
-                by_quarter = {jump + h: z for h, z in enumerate(path)}
-                found += rows(
-                    label, segment, scenario, "none", variant == "main", by_quarter
-                )
+            for anchor, paths in fallback_paths(config, series, sample).items():
+                used = variant == "main" and anchor == "decay"  # P21
+                for scenario, path in paths.items():
+                    by_quarter = {jump + h: z for h, z in enumerate(path)}
+                    found += rows(label, segment, scenario, anchor, used, by_quarter)
     return found
 
 
@@ -325,6 +336,10 @@ def scenario_figure(index: pl.DataFrame, paths: list[dict], path: Path) -> None:
             rows = [r for r in paths if r["used"] and r["segment"] == segment and r["scenario"] == scenario]  # fmt: skip
             ax.plot([r["snapshot_date"] for r in rows], [r["z"] for r in rows], color=color,
                     linestyle="--" if scenario == "replay" else "-", label=labels[scenario])  # fmt: skip
+        registered = [r for r in paths if (r["specification"], r["segment"], r["scenario"], r["anchor"]) == ("fallback", segment, "severely_adverse", "none")]  # fmt: skip
+        if registered:  # P21: la que se fijó antes de estimar, a la vista
+            ax.plot([r["snapshot_date"] for r in registered], [r["z"] for r in registered], color=SERIES[1],
+                    linestyle=":", label="Adverso prerregistrado")  # fmt: skip
         ax.axhline(0, linewidth=0.8, color="#888888")
         ax.set_title(segment)
         ax.set_ylabel("Índice (logit)")

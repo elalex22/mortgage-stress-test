@@ -124,6 +124,17 @@ def _verdict_section(data: ReportData) -> list[str]:
         ),
         "",
     ]
+    if any(v["specification"] == "fallback" for v in data.verdict):
+        lines += [
+            (
+                "**Cambio posterior a los resultados (P21, 2026-12-29; SPEC_fase3 §13).** La senda de repliegue prerregistrada "
+                "arrancaba en el nivel de 2006T4, por debajo del base. La que aplica la Fase 4 le suma el salto con el nivel "
+                "reciente, que se desvanece como en §7.3. `scenario_index.csv` publica las dos, con `specification = fallback`: "
+                "`anchor = none`, la prerregistrada, y `anchor = decay`, la corregida (`used = true`). No cambia el veredicto, "
+                "los criterios ni los coeficientes."
+            ),
+            "",
+        ]
     return lines
 
 
