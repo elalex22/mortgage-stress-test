@@ -15,6 +15,8 @@ Generado por `uv run python -m mortgage_stress_test.satellite.fit` (docs/SPEC_fa
 
 `main` es el principal; `no_price`, el principal sin el precio; `fallback`, el repliegue: la senda del índice observada en 2007-2011, **sin modelo macro**. Un rechazo es un resultado, no un error (decisión 92).
 
+**Cambio posterior a los resultados (P21, 2026-12-29; SPEC_fase3 §13).** La senda de repliegue prerregistrada arrancaba en el nivel de 2006T4, por debajo del base. La que aplica la Fase 4 le suma el salto con el nivel reciente, que se desvanece como en §7.3. `scenario_index.csv` publica las dos, con `specification = fallback`: `anchor = none`, la prerregistrada, y `anchor = decay`, la corregida (`used = true`). No cambia el veredicto, los criterios ni los coeficientes.
+
 ## 2. Criterios y pruebas de uso
 
 | paso | segmento | criterio | comprobación | valor | límite | cumple |
