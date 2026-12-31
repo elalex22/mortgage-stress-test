@@ -8,7 +8,7 @@
 
 Este registro explica **por qué** se eligió cada opción y qué se descartó. Las decisiones 94-116 salen de una entrevista de 23
 preguntas, de una en una; las 117-121, de las precisiones hechas al aprobar el plan y de dos preguntas más; las 122-124, de los
-cambios pedidos al dar el visto bueno a los documentos; la 125, de una enmienda posterior al commit y anterior a cualquier
+cambios pedidos al dar el visto bueno a los documentos; la 125 y la 126, de enmiendas posteriores al commit y anteriores a cualquier
 cálculo. Si una decisión cambia, se actualizan a la vez este documento, SPEC_fase4.md y los tests.
 
 Sobre las fuentes: lo que se dice de la **práctica habitual** en banca (atribución de pérdidas, cadenas de Markov, enfoque de
@@ -104,6 +104,7 @@ está en "Hechos externos", con enlace.
 | 123 | `actual_loss` vacío | Se publica cuánto pesa la imputación, con dos cotas |
 | 124 | Pérdida total | Siempre, con sus tres líneas a la vista |
 | 125 | Stock en el Monte Carlo | Su LGD se mueve con `Z`, sin cambiar la media |
+| 126 | Curados en ayuda | La tasa de su celda, con dos cotas |
 
 ## Cartera y proyección
 
@@ -391,6 +392,18 @@ pérdida media no cambia.
 - En Frye-Jacobs el stock conserva su LGD: la fórmula no está definida con `PD = 1`.
 - **Coste:** el enlace se estimó con defaults recién producidos, y se aplica un solo `Z` a liquidaciones que se reparten en
   varios años.
+
+### 126. Curados en ayuda: la tasa de su celda, con cotas
+**El hueco:** la tabla de recaída se estima sin filas en ayuda, pero en la cartera de 2025-12 hay curados con forbearance. La
+spec decía «sin overlay», sin decir qué tasa reciben. Se vio al escribir los tests, antes de calcular nada.
+**Descartado:** la tasa de la celda más el overlay de la Fase 3 (mide el error de la scorecard en préstamos que nunca habían
+impagado, y el de «al corriente» sale de 88 defaults); una tasa propia para curados en ayuda (la ayuda solo se informa desde
+2014 y es casi toda de la COVID, que la base excluye: celdas casi vacías).
+
+**Elegido:** la tasa de su celda, sin ajuste, y como cotas la de «al corriente» y la de «en mora» con su mismo tiempo desde la
+cura.
+- **Coste:** la tasa se mide sin préstamos en ayuda. En los que están en mora probablemente exagera (en `main` los meses con
+  ayuda no son default); en los que están al corriente puede quedarse corta. Las cotas dicen cuánto importa.
 
 ## Hechos externos
 

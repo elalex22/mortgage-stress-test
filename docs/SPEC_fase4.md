@@ -2,7 +2,7 @@
 
 Este documento dice **qué** debe hacer la Fase 4 y cómo se comprueba. El **porqué** de cada decisión, lo que se descartó y el
 vocabulario (PD, LGD, EAD, VaR…) están en [decisions/0004-perdidas-montecarlo.md](decisions/0004-perdidas-montecarlo.md)
-(decisiones 94 a 125). El target es el de [SPEC.md](SPEC.md), la PD el de [SPEC_fase2.md](SPEC_fase2.md) y el índice del
+(decisiones 94 a 126). El target es el de [SPEC.md](SPEC.md), la PD el de [SPEC_fase2.md](SPEC_fase2.md) y el índice del
 ciclo el de [SPEC_fase3.md](SPEC_fase3.md); aquí no se redefinen, salvo el corte de información (§2.2).
 
 Todo lo de este documento se fija **antes** de estimar ninguna pieza de la Fase 4 y de calcular ninguna pérdida. Este fichero y
@@ -131,6 +131,7 @@ segmentos de la PD: al corriente y en mora de 1-2 meses (o 3+ bajo ayuda, en `ma
 - Cartera **cerrada**: sin concesiones nuevas.
 - Cifra principal: la muestra **sin ponderar** (50.000 préstamos por año de concesión).
 - En `strict`, los grupos se forman con su definición de default.
+- **«En ayuda»** es `in_forbearance` (plan `F`), como en la Fase 3. Una mora por desastre no cuenta como ayuda.
 
 ## 4. Proyección
 
@@ -279,6 +280,12 @@ observado (como el overlay de SPEC_fase3 §7.4).
 - **Años 2 y 3:** quien sobrevive 12 meses lleva `> 12` meses curado. Su estado (al corriente o en mora) sale de las mismas
   filas: la proporción en cada estado en `t+12` entre quienes ni recaen ni prepagan.
 - **Prepago, saldo y LGD:** los mismos de la cartera (§5 y §6). Sin overlay.
+- **Curados en ayuda** (decisión 126): un curado de la cartera que está en ayuda a 2025-12 recibe la tasa de su celda
+  (estado actual × tiempo desde la cura), sin overlay ni otro ajuste. La tabla se estima sin filas en ayuda, y
+  `portfolio_bridge.csv` publica cuántos son y su saldo.
+- **Cotas de los curados en ayuda:** se les da la tasa de la celda «al corriente» y la de «en mora», con su mismo tiempo
+  desde la cura, y se publica la pérdida esperada de la línea de curados con cada una. Cambia el estado con el que arrancan;
+  desde ahí la proyección sigue igual. Los demás curados no cambian.
 
 La línea de curados publica su saldo, su pérdida por escenario y, en el Monte Carlo, su propio VaR y ES.
 
@@ -481,6 +488,7 @@ Todas sobre la pérdida esperada salvo que se diga otra cosa. **Ninguna sustituy
 | Sin cosecha | Índice, edad y PD sin efecto de cosecha |
 | Índice publicado en la Fase 3 | §2.3 |
 | Residuo entero | `L0 = r`, sin decaer por el hueco (§2.3) |
+| Curados en ayuda | Tasa de la celda «al corriente» y de «en mora» (§7.1) |
 | Adverso con ayudas | Overlay a la proporción de la moratoria: año 1 entero, año 2 a la mitad (equivale a `h` = 1 a 6) |
 | LGD constante y Frye-Jacobs | Solo Monte Carlo (§10.6) |
 | `ρ`, `φ` | Curva de VaR y cotas (§9) |
@@ -741,6 +749,8 @@ Es lógica de default: estos casos se escriben **antes** que el código.
 | LP10 | Curado en ayuda en `t` | No entra en la tabla de recaída |
 | LP11 | Celda de recaída con 999 filas | Toma la tasa de su estado |
 | LP12 | Stock: saldo 100.000 y LGD 0,3 | Pérdida 30.000, en línea aparte |
+| LP13 | Curado hoy en plan `F`, con mora 2 | La tasa de su celda, como un curado sin ayuda; cotas con «al corriente» y «en mora», con su mismo tiempo |
+| LP14 | Curado que llega a 90+ días con plan `F` dentro de la ventana | En `main` no es recaída (E1 eximido); en `strict`, sí |
 
 ### 15.3 Proyección (`test_loss_projection.py`)
 
