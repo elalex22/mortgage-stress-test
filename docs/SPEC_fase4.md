@@ -2,7 +2,7 @@
 
 Este documento dice **qué** debe hacer la Fase 4 y cómo se comprueba. El **porqué** de cada decisión, lo que se descartó y el
 vocabulario (PD, LGD, EAD, VaR…) están en [decisions/0004-perdidas-montecarlo.md](decisions/0004-perdidas-montecarlo.md)
-(decisiones 94 a 126). El target es el de [SPEC.md](SPEC.md), la PD el de [SPEC_fase2.md](SPEC_fase2.md) y el índice del
+(decisiones 94 a 127). El target es el de [SPEC.md](SPEC.md), la PD el de [SPEC_fase2.md](SPEC_fase2.md) y el índice del
 ciclo el de [SPEC_fase3.md](SPEC_fase3.md); aquí no se redefinen, salvo el corte de información (§2.2).
 
 Todo lo de este documento se fija **antes** de estimar ninguna pieza de la Fase 4 y de calcular ninguna pérdida. Este fichero y
@@ -119,7 +119,7 @@ Todos los préstamos **vivos** a 2025-12 (con registro y sin código de baja) va
 
 | # | Grupo | Regla | Tratamiento |
 |---|---|---|---|
-| 1 | Sin primer pago | `t < first_payment_date` | Fuera; se publica su saldo |
+| 1 | **Concesiones nuevas** (`performing_new`) | `t < first_payment_date` | Motor principal, como *performing* al corriente |
 | 2 | Estado desconocido | Mora desconocida en `t` | Fuera; se publica su saldo |
 | 3 | **Stock en default** | En `t` cumple E1 (no eximido) o E2 | Línea aparte, `PD = 1` (§7.2) |
 | 4 | **Curados** | Algún default antes de `t` y hoy no cumple E1 ni E2 | Línea aparte, tasa de recaída (§7.1) |
@@ -127,6 +127,14 @@ Todos los préstamos **vivos** a 2025-12 (con registro y sin código de baja) va
 
 `portfolio_bridge.csv` publica préstamos y saldo de cada grupo, y deben sumar la cartera viva. «Performing» incluye los dos
 segmentos de la PD: al corriente y en mora de 1-2 meses (o 3+ bajo ayuda, en `main`).
+
+**Concesiones nuevas** (decisión 127). Un préstamo al que todavía no le tocaba pagar es *performing* del segmento al
+corriente, traiga el código de mora que traiga:
+
+- Lo define **solo la fecha del primer pago**, posterior a la fecha de la foto. No se usa el código `XX`, que marca ese mes
+  solo desde 10/2025; así la regla vale igual en 2006-12 y en 2015-12.
+- Va antes que el estado desconocido.
+- En `portfolio_bridge.csv` tiene fila propia (`performing_new`), aunque se calcula con *performing*.
 
 - Cartera **cerrada**: sin concesiones nuevas.
 - Cifra principal: la muestra **sin ponderar** (50.000 préstamos por año de concesión).
@@ -151,6 +159,9 @@ logit PD*(h) = logit PD_scorecard(variables en h)
 - Variables que cambian con `h`: `ltv_indexed` (saldo y precio del escenario, con el desfase de un trimestre de la decisión 36)
   y, en el segmento en mora, `delinquency_months` (1 o 2). El resto se mantiene.
 - La antigüedad avanza y la cosecha se mantiene.
+- **Concesiones nuevas** (§3.1): su antigüedad es del año 0 hasta que cumplen 12 meses desde el primer pago; antes de él
+  cuenta como año 0. `ltv_indexed` sigue la regla de la decisión 36 (sin variación publicada desde la concesión, el
+  cociente de precios vale 1).
 - La PD de la cartera a 2025-12 no existe todavía (no tiene target): se calcula con las mismas funciones de `pd.features` y
   las scorecards congeladas.
 - **Consecuencia que se declara (decisión 113):** en el año 1, base y adverso tienen **la misma PD** (mismo índice en `h = 0` y
@@ -215,6 +226,8 @@ B(k) = B0 · ((1+i)^n − (1+i)^k) / ((1+i)^n − 1)      i = tipo/1200, n = mes
 - `EAD` del trimestre `q` = saldo programado al **inicio** del trimestre. Con `i = 0`, amortización lineal.
 - Al vencimiento el saldo es 0 (el préstamo sale).
 - Sin pagos anticipados parciales. Los intereses atrasados **no** se suman: ya están en la LGD.
+- **Concesiones nuevas:** el saldo no se amortiza antes del primer pago. `k` cuenta los pagos vencidos desde él y `n` es
+  el plazo original.
 
 ## 6. LGD (decisiones 100 a 104)
 
@@ -527,6 +540,8 @@ El motor completo sobre la cartera *performing* de 2006-12 (con la configuració
 ambas con su **índice, precios y tipos observados**.
 
 - Se llama así, y no *backtest*, porque las piezas se estimaron con esos años.
+- La cartera se forma con las reglas de §3.1, así que incluye las concesiones nuevas de esa fecha (decisión 127). Su
+  desenlace observado se cuenta con las mismas reglas E1-E3.
 - Observado: default (primer evento) y prepago antes de default en los 36 meses; un préstamo con salida ambigua se quita de
   numerador y denominador.
 - Pérdida observada: `actual_loss` de los defaults de esos 36 meses liquidados en sus 48 meses.
@@ -640,6 +655,8 @@ Toda cifra de pérdida del informe y de sus tablas (EL, VaR, ES, capital, escena
 - **Cosecha frente a periodo:** el supuesto pesa mucho (0003); por eso la sensibilidad sin cosecha.
 - **Stock:** el enlace LGD-Z se estima con defaults recién producidos y se le aplica con el `Z` del año 1, aunque se liquide a
   lo largo de varios años.
+- **Concesiones nuevas:** la scorecard no se estimó con préstamos sin primer pago, y su PD a 12 meses les queda algo alta:
+  tienen menos de 12 meses en los que podrían llegar a impagar.
 - **Basilea** se usa como referencia, no como cálculo regulatorio.
 - **El examen** es limpio en estimación, no en diseño (§2.2).
 
@@ -751,6 +768,8 @@ Es lógica de default: estos casos se escriben **antes** que el código.
 | LP12 | Stock: saldo 100.000 y LGD 0,3 | Pérdida 30.000, en línea aparte |
 | LP13 | Curado hoy en plan `F`, con mora 2 | La tasa de su celda, como un curado sin ayuda; cotas con «al corriente» y «en mora», con su mismo tiempo |
 | LP14 | Curado que llega a 90+ días con plan `F` dentro de la ventana | En `main` no es recaída (E1 eximido); en `strict`, sí |
+| LP15 | Sin primer pago a 2025-12, con `XX` | *Performing* al corriente; en la fila `performing_new` |
+| LP16 | Sin primer pago a 2006-12, sin código `XX` | *Performing* al corriente; en la fila `performing_new` |
 
 ### 15.3 Proyección (`test_loss_projection.py`)
 
@@ -765,6 +784,7 @@ Es lógica de default: estos casos se escriben **antes** que el código.
 | LJ07 | Año 1 | PD idéntica en base y adverso |
 | LJ08 | Overlay y «adverso con ayudas» | Año 1; y año 1 entero más año 2 a la mitad |
 | LJ09 | Préstamo sin HPI | Ajuste de SPEC_fase3 §7.5 |
+| LJ10 | Concesión nueva | Antigüedad del año 0 y saldo sin amortizar hasta el primer pago |
 
 ### 15.4 LGD (`test_loss_lgd.py`)
 

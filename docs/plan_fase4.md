@@ -6,11 +6,11 @@ la siguiente. El código se prueba con datos sintéticos; los comandos con datos
 | # | Entrega | Tests | Comando con datos reales (al terminarla) |
 |---|---|---|---|
 | 1 | Casos de test de curados y stock, y este plan | LP01-LP14 (escritos, saltados) | Ninguno |
-| 2 | Configuración, grupos de la cartera, curados y stock | LC01, LC02, LP01-LP14 | `loss.inputs` (cuadre de la cartera) |
+| 2 | Configuración, grupos de la cartera, curados y stock | LC01, LC02, LP01-LP16 | `loss.inputs` (cuadre de la cartera) |
 | 3 | Corte de información e índice cortado, edad, cosecha y overlay | LC03, LW01-LW07 | `loss.inputs` |
 | 4 | Matriz de curas, prepago y recaída | LJ03-LJ06 | `loss.transitions --variant main` y `strict` |
 | 5 | LGD: liquidación, severidad y *downturn* | LG01-LG08 | `loss.lgd --variant main` y `strict` |
-| 6 | Proyección, escenarios, descomposición, rejilla y sus sensibilidades | LJ01, LJ02, LJ07-LJ09, LE01, LE02 | `loss.scenarios` |
+| 6 | Proyección, escenarios, descomposición, rejilla y sus sensibilidades | LJ01, LJ02, LJ07-LJ10, LE01, LE02 | `loss.scenarios` |
 | 7 | Correlación, persistencia y enlace LGD-Z | LR01-LR05 | `loss.correlation` |
 | 8 | Monte Carlo, Basilea, curva de `ρ` y granularidad | LM01-LM09 | `loss.montecarlo` |
 | 9 | Reconciliación, criterios, atribución, ponderación por cosecha e informe | LE03, LA01-LA05, LO01-LO03 | `loss.reconcile` |

@@ -8,7 +8,7 @@
 
 Este registro explica **por qué** se eligió cada opción y qué se descartó. Las decisiones 94-116 salen de una entrevista de 23
 preguntas, de una en una; las 117-121, de las precisiones hechas al aprobar el plan y de dos preguntas más; las 122-124, de los
-cambios pedidos al dar el visto bueno a los documentos; la 125 y la 126, de enmiendas posteriores al commit y anteriores a cualquier
+cambios pedidos al dar el visto bueno a los documentos; de la 125 a la 127, de enmiendas posteriores al commit y anteriores a cualquier
 cálculo. Si una decisión cambia, se actualizan a la vez este documento, SPEC_fase4.md y los tests.
 
 Sobre las fuentes: lo que se dice de la **práctica habitual** en banca (atribución de pérdidas, cadenas de Markov, enfoque de
@@ -105,6 +105,7 @@ está en "Hechos externos", con enlace.
 | 124 | Pérdida total | Siempre, con sus tres líneas a la vista |
 | 125 | Stock en el Monte Carlo | Su LGD se mueve con `Z`, sin cambiar la media |
 | 126 | Curados en ayuda | La tasa de su celda, con dos cotas |
+| 127 | Concesiones nuevas | Entran como *performing* al corriente, definidas por la fecha del primer pago |
 
 ## Cartera y proyección
 
@@ -404,6 +405,19 @@ impagado, y el de «al corriente» sale de 88 defaults); una tasa propia para cu
 cura.
 - **Coste:** la tasa se mide sin préstamos en ayuda. En los que están en mora probablemente exagera (en `main` los meses con
   ayuda no son default); en los que están al corriente puede quedarse corta. Las cotas dicen cuánto importa.
+
+### 127. Concesiones nuevas: dentro, como *performing* al corriente
+**El error:** la spec dejaba fuera de la pérdida los préstamos sin primer pago a la fecha de la foto. Copiaba la regla P2 del
+target, que sirve para **estimar** la scorecard (antes del primer pago no se puede impagar ni hay historial), no para puntuar.
+Se vio al revisar el cuadre de la cartera real (recuentos y saldo por grupo), antes de estimar ninguna pieza y de calcular
+ninguna pérdida: eran el 1,37 % del saldo.
+**Descartado:** dejarlos fuera y declararlo (no hay motivo: las scorecards no usan antigüedad ni historial, y sus variables se
+conocen desde la concesión); reconocerlos por el código `XX` (solo existe desde 10/2025, así que la regla no valdría en la
+reconciliación de 2006-12 y 2015-12).
+
+**Elegido:** *performing*, segmento al corriente, definidos por `t < first_payment_date`; fila propia en el cuadre.
+- **Coste:** la scorecard no se estimó con préstamos así, y su PD a 12 meses les queda algo alta (tienen menos de 12 meses en
+  los que podrían llegar a impagar). El sesgo es prudente.
 
 ## Hechos externos
 
